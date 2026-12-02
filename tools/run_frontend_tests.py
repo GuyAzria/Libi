@@ -14,12 +14,14 @@
 # more details. <https://www.gnu.org/licenses/>.
 """Run the panel's behavioural tests in a real headless browser.
 
-[CHANGED v1.2.0 | 2026-11-29] Purpose: A failure whose words the console cannot show - a name in
-Hebrew, on Windows' cp1252 console - is printed with escapes, not a crash that hid every failure
-after it (CLAUDE.md RULE 3a).
 [CHANGED v1.3.0 | 2026-11-30] Purpose: Each page can state the virtual time it needs, as it states
 its window size: LIBI UI's pages ran out of the 10 s every page had and were dumped half run - all
 214 checks pass in 30 s (2 s of real time). A page dumped before its end says so.
+[CHANGED v1.4.0 | 2026-12-02] Purpose: CI failed on 2026-12-02 and nobody could see which check:
+the step's log needs a sign-in, and the run's own annotation says only "exit code 1". On GitHub
+Actions each failure is now an annotation of the run (annotate) - on its page, in its email, and in
+its API without a sign-in - and the browser's version is printed first. A page Chrome does not
+finish in time is a failure of that page, not a crash that hid every page after it.
 
 What it is for: frontend behaviour a syntax check cannot reach (CLAUDE.md RULE 3a). Each
 tests/frontend/test_*.html loads the real module, runs it against canned websocket answers, and
@@ -71,15 +73,41 @@ def time_budget(page):
     return int(m.group(1)) if m else 10000
 
 
+def annotate(page, text):
+    """[ADDED v1.4.0] On GitHub Actions, a failure as an error annotation of the run, titled by its page
+    (GitHub's workflow command, its % and line breaks escaped - and : and , in the title)."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+
+    def esc(value, prop=False):
+        value = str(value).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        return value.replace(":", "%3A").replace(",", "%2C") if prop else value
+
+    print(f"::error title={esc(page, True)}::{esc(str(text)[:900])}")
+
+
+def browser_version(exe):
+    """[ADDED v1.4.0] The browser's own version, where it prints one (Chrome on Windows prints none)."""
+    if os.name == "nt":
+        return ""
+    try:
+        return subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def run(exe, page):
     budget = time_budget(page)
     with tempfile.TemporaryDirectory() as profile:
-        proc = subprocess.run(
-            [exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox",
-             "--allow-file-access-from-files", f"--user-data-dir={profile}",
-             f"--window-size={window_size(page)}",
-             f"--virtual-time-budget={budget}", "--dump-dom", page.as_uri()],
-            capture_output=True, text=True, encoding="utf-8", timeout=120)
+        try:
+            proc = subprocess.run(
+                [exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox",
+                 "--allow-file-access-from-files", f"--user-data-dir={profile}",
+                 f"--window-size={window_size(page)}",
+                 f"--virtual-time-budget={budget}", "--dump-dom", page.as_uri()],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        except subprocess.TimeoutExpired:  # [ADDED v1.4.0]
+            return None, "the browser did not finish the page in 120 s"
     m = re.search(r'<pre id="out">(.*?)</pre>', proc.stdout, re.S)
     if not m:
         return None, (proc.stderr or proc.stdout)[-800:]
@@ -100,15 +128,18 @@ def main():
     if not exe or not pages:
         print("  FAIL no browser found" if not exe else "  FAIL no test pages found")
         return 2
+    print(f"  browser: {exe} {browser_version(exe)}".rstrip())  # [ADDED v1.4.0]
     bad = 0
     for page in pages:
         result, err = run(exe, page)
         if result is None:
             bad += 1
             print(f"  FAIL {page.name}: no result ({err.strip()})")
+            annotate(page.name, f"no result ({err.strip()})")
             continue
         for f in result["failed"]:
             print(f"  FAIL {page.name}: {f['name']} {f.get('detail', '')}")
+            annotate(page.name, f"{f['name']} {f.get('detail', '')}")
         bad += bool(result["failed"])
         print(f"  {'ok  ' if not result['failed'] else 'FAIL'} {page.name}: {result['passed']} passed, "
               f"{len(result['failed'])} failed")
