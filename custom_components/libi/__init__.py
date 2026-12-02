@@ -12,16 +12,17 @@
 # FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
 # more details. <https://www.gnu.org/licenses/>.
 """The LIBI integration: a ladder editor panel for Home Assistant automations."""
-# v3.96.2
+# v3.99.9
 # [ADDED v3.34.0 | 2026-10-26] Purpose: The static path and the websocket commands are registered once
 #   in async_setup, so reloading the config entry no longer fails on a route that already exists. The
 #   panel is admin only and is removed through the frontend API on unload, the entry data lives on
 #   entry.runtime_data, and CONFIG_SCHEMA declares that LIBI is set up from the UI only.
-# [CHANGED v3.96.1 | 2026-11-18] Purpose: LIBI_VERSION 3.96.1 (every IN a value or a variable chosen by category; IN3
-#   ... of ADD, SUB, MUL and DIV); the browser must load the new panel, core, styles and Traces, not keep 3.96.0 (on H:
-#   since 2026-11-18 07:36) - the same ?v= for two contents blanked the panel on 2026-11-04.
-# [CHANGED v3.96.2 | 2026-11-18] Purpose: LIBI_VERSION 3.96.2 (OUT chosen by category as IN is); the browser must
-#   load the new panel, not keep 3.96.1 (on H: since 2026-11-18 08:37).
+# [CHANGED v3.99.8 | 2026-11-30] Purpose: LIBI_VERSION 3.99.8 (a NET's dashboard card opens on LIBI UI, copied there,
+#   added to a dashboard or put in the place of one of its cards - libi-panel.js, libi-ui.js, libi-css.js); 3.99.7
+#   is on H:.
+# [CHANGED v3.99.9 | 2026-11-30] Purpose: LIBI_VERSION 3.99.9 (a NET's card is only added to a dashboard, never put in
+#   the place of a card - the user: "cancel my request to replace an existing card" - libi-panel.js, libi-ui.js,
+#   libi-css.js); 3.99.8 is on H:.
 import logging
 import os
 
@@ -46,7 +47,7 @@ _PANEL_ELEMENT = "libi-panel"
 _DAYS_ROW_JS = "libi-days-row.js"
 # One version number for the whole integration. The panel and every module it imports are served
 # with this string, so the browser can never mix an old file with a new one.
-LIBI_VERSION = "3.96.2"
+LIBI_VERSION = "3.99.9"
 
 # [CHANGED v3.15.2] The frontend used to be served from /local/libi. /local is Home Assistant's own
 # alias for the config/www folder and it is registered before any custom integration, so if a folder
@@ -104,3 +105,30 @@ async def async_unload_entry(hass: HomeAssistant, entry: LibiConfigEntry) -> boo
     """Unload a config entry: remove the panel. The files LIBI wrote stay where they are."""
     frontend.async_remove_panel(hass, PANEL_URL)
     return True
+
+
+# [ADDED v3.98.0] Said when LIBI is deleted while its card file is on the dashboards.
+_DESIGNS_NOTE = (
+    "LIBI is deleted. The cards LIBI made with its thermostat card keep their design and keep working: they use LIBI's "
+    "card file, `/config/www/libi/libi-cards.js`, a dashboard resource as a HACS card is.\n\n"
+    "**To keep them:** nothing to do.\n\n"
+    "**To put the original cards back:** with LIBI installed, LIBI ▸ UI ▸ LIBI's card file ▸ *Put the original cards "
+    "back* does it all. Without LIBI: in each such card's YAML change `custom:libi-thermostat-card` to `thermostat` and "
+    "delete its `current_temperature_entity` line; then remove the resource `/local/libi/libi-cards.js` (Settings ▸ "
+    "Dashboards ▸ ⋮ ▸ Resources) and the folder `/config/www/libi`."
+)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: LibiConfigEntry) -> None:
+    """[ADDED v3.98.0] LIBI is deleted. Its card designs need nothing of LIBI and stay - Home Assistant asks an
+    integration nothing while deleting it, so LIBI leaves a note: what stays, and how to put the original cards back
+    (the user, 2026-11-19: "ask whether to delete the designs when LIBI is deleted")."""
+    path = hass.config.path("www", "libi", "libi-cards.js")
+    if not await hass.async_add_executor_job(os.path.isfile, path):
+        return
+    try:
+        await hass.services.async_call("persistent_notification", "create", {
+            "title": "LIBI is deleted - its card designs stay", "message": _DESIGNS_NOTE,
+            "notification_id": "libi_card_designs"}, blocking=True)
+    except Exception as err:  # noqa: BLE001 - a note that cannot be shown must not stop the deletion
+        _LOGGER.warning("[libi] LIBI's card designs stay on the dashboards (%s); the note could not be shown: %s", path, err)

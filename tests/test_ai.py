@@ -2197,6 +2197,8 @@ async def test_a_dashboard_card_is_built_for_any_net(hass, libi_ai, hass_ws_clie
     assert res["success"], res
     sent = yaml.safe_load(res["result"]["yaml"])
     assert sent["title"] == HE["smart_garden_watering"] and sent["entities"] == card["entities"]
+    # [ADDED 2026-11-19] The card itself too, the one the YAML says - LIBI UI's Design opens it (v3.97.0).
+    assert res["result"]["card"] == sent
     # A NET that only switches a device still gets a card of it; one with neither gets none.
     plain = {"alias": "x", "triggers": [{"trigger": "state", "entity_id": "input_button.door_button"}],
              "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.salon_ceiling"}}]}
@@ -2204,7 +2206,7 @@ async def test_a_dashboard_card_is_built_for_any_net(hass, libi_ai, hass_ws_clie
     nothing = yaml_to_ast(hass, {"alias": "y", "triggers": [{"trigger": "time", "at": "05:00:00"}],
                                  "actions": [{"action": "notify.notify", "data": {"message": "hi"}}]})
     await client.send_json_auto_id({"type": "libi/net_card", "net": nothing})
-    assert (await client.receive_json())["result"] == {"yaml": ""}
+    assert (await client.receive_json())["result"] == {"yaml": "", "card": None}
     # A device action names its entity by registry id: the card finds it there too.
     entry = er.async_get(hass).async_get_or_create("switch", "test", "valve9", suggested_object_id="garden_tap")
     hass.states.async_set(entry.entity_id, "off", {"friendly_name": "Garden tap"})

@@ -1,0 +1,146 @@
+<!doctype html>
+<!--
+  LIBI for Home Assistant - Copyright (C) 2026 Guy Azria - GPL-3.0-or-later
+  [ADDED v1.0.0 | 2026-11-29] Purpose: LIBI UI's card editor tools (libi-ui.js): a card as YAML - the text expected here
+  read back by PyYAML to this same card when it was written - and how wide Home Assistant draws a card in each kind of
+  view, by its own rules (hass_frontend 20260930), in a window of 1280px.
+  [CHANGED v1.1.0 | 2026-11-30] Purpose: the palette - sixty colours, each #rrggbb - and the search of Home Assistant's
+  icons: the house's first, then by name, by a part of it, by keyword; nothing else.
+-->
+<html><head><meta charset="utf-8"><meta name="window-size" content="1280,900"><title>libi ui card tools</title></head>
+<body style="margin:0;">
+<pre id="out">RUNNING</pre>
+<script type="module">
+import { toYaml, dashWidth, findIcons, PALETTE } from '../../custom_components/libi/frontend/libi-ui.js';
+import HE from '../fixtures/user_text_he.json' with { type: 'json' };
+
+const results = [];
+const check = (name, cond, detail = '') => {
+  results.push({ name, ok: !!cond, detail: cond ? '' : String(detail) });
+  document.getElementById('out').textContent = 'RUNNING after: ' + name;
+};
+try {
+  // ---- a card as YAML, for Home Assistant's raw editor
+  const NL = String.fromCharCode(10);
+  const key = (name, icon, command) => ({ type: 'button', name, icon, show_name: true,
+    tap_action: { action: 'perform-action', perform_action: 'remote.send_command', target: { entity_id: ['remote.tv'] }, data: { command } } });
+  const content = `line one${NL}line "two": #3`;
+  const CARD = { type: 'vertical-stack', cards: [
+    { type: 'heading', heading: HE.ui_card_text, heading_style: 'title' },
+    { type: 'grid', columns: 3, square: false, cards: [
+      key('Back', 'mdi:arrow-left', 'BACK'),
+      { type: 'button', name: 'Apple TV', icon: 'mdi:apple', tap_action: { action: 'perform-action', perform_action: 'media_player.play_media',
+        target: { entity_id: ['media_player.tv'] }, data: { media_content_type: 'app', media_content_id: 'Apple TV' } } },
+      { type: 'button', name: 'on', color: 'red', icon_height: '48px', show_icon: false, tap_action: { action: 'none' }, data: {} }] },
+    { type: 'markdown', content, grid_options: { columns: 'full' }, entities: [], channel: '1234', 'Disney+': 2.5 }] };
+  // read back by PyYAML (yaml.safe_load) to CARD itself
+  const WANT = [
+    'type: vertical-stack',
+    'cards:',
+    '- type: heading',
+    `  heading: ${JSON.stringify(HE.ui_card_text)}`,
+    '  heading_style: title',
+    '- type: grid',
+    '  columns: 3',
+    '  square: false',
+    '  cards:',
+    '  - type: button',
+    '    name: Back',
+    '    icon: mdi:arrow-left',
+    '    show_name: true',
+    '    tap_action:',
+    '      action: perform-action',
+    '      perform_action: remote.send_command',
+    '      target:',
+    '        entity_id:',
+    '        - remote.tv',
+    '      data:',
+    '        command: BACK',
+    '  - type: button',
+    '    name: "Apple TV"',
+    '    icon: mdi:apple',
+    '    tap_action:',
+    '      action: perform-action',
+    '      perform_action: media_player.play_media',
+    '      target:',
+    '        entity_id:',
+    '        - media_player.tv',
+    '      data:',
+    '        media_content_type: app',
+    '        media_content_id: "Apple TV"',
+    '  - type: button',
+    '    name: "on"',
+    '    color: red',
+    '    icon_height: "48px"',
+    '    show_icon: false',
+    '    tap_action:',
+    '      action: none',
+    '    data: {}',
+    '- type: markdown',
+    `  content: ${JSON.stringify(content)}`,
+    '  grid_options:',
+    '    columns: full',
+    '  entities: []',
+    '  channel: "1234"',
+    '  Disney+: 2.5',
+  ].join(NL) + NL;
+  const got = toYaml(CARD);
+  check('a card as YAML: lists under their key, plain words plain, the rest in double quotes - a name in any language as it is',
+        got === WANT, got);
+  check('a word YAML reads as true, or a number, stays a word: in quotes', got.includes('name: "on"') && got.includes('channel: "1234"') && got.includes('icon_height: "48px"'));
+  check('nothing of the card is changed by writing it', JSON.stringify(CARD.cards[0].heading) === JSON.stringify(HE.ui_card_text));
+  check('an empty card', toYaml({}) === `{}${NL}`);
+
+  // ---- how wide Home Assistant draws a card in this window (1280px: a column for each of 300, 600, 900, 1200px)
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+  const tile = { type: 'tile', entity: 'light.x' };
+  const masonry = { title: 'Home', cards: Array.from({ length: 11 }, () => tile) };
+  const w = (view, card, width, docked = false, path = ['views', 0, 'cards', 0]) => dashWidth(view, path, card, width, docked).width;
+  check('masonry, beside the sidebar folded (56px): 4 columns of 304px, each card 8px less', near(w(masonry, tile, 1224), 296), w(masonry, tile, 1224));
+  check('masonry, beside the sidebar docked (256px): a column less - 3 of 338.67px', near(w(masonry, tile, 1024, true), 330.67), w(masonry, tile, 1024, true));
+  check('masonry with 2 cards: 2 columns, each 500px at most', near(w({ cards: [tile, tile] }, tile, 1224), 492), w({ cards: [tile, tile] }, tile, 1224));
+  check('a card on no dashboard yet: as a masonry view draws it', near(w(null, tile, 1224), 296), w(null, tile, 1224));
+  check("a panel view: its whole width - the old 'panel: true' too", near(w({ type: 'panel', cards: [tile] }, tile, 1224), 1224) && near(w({ panel: true, cards: [tile] }, tile, 1224), 1224));
+  const sidebar = { type: 'sidebar', cards: [tile] };
+  check('a sidebar view: its main column - the sidebar 380px at most', near(w(sidebar, tile, 1224), 828), w(sidebar, tile, 1224));
+  check('and a card on its sidebar', near(w(sidebar, { ...tile, view_layout: { position: 'sidebar' } }, 1224), 372), w(sidebar, { ...tile, view_layout: { position: 'sidebar' } }, 1224));
+  // a sections view: sections 320 to 500px, 32px apart; in a section twelve columns 8px apart
+  const one = { type: 'sections', sections: [{ type: 'grid', cards: [tile] }] };
+  const at = ['views', 0, 'sections', 0, 'cards', 0];
+  check('a sections view of one section: 500px - a tile on 6 of its 12 columns', near(w(one, tile, 1224, false, at), 246), w(one, tile, 1224, false, at));
+  check('a stack on all twelve', near(w(one, { type: 'vertical-stack', cards: [tile] }, 1224, false, at), 500));
+  check("a card's own grid_options: 4 columns", near(w(one, { ...tile, grid_options: { columns: 4 } }, 1224, false, at), 161.33), w(one, { ...tile, grid_options: { columns: 4 } }, 1224, false, at));
+  check("a button of an icon and a name on 6 - of an icon alone on 3", near(w(one, { type: 'button', icon: 'mdi:power' }, 1224, false, at), 246)
+        && near(w(one, { type: 'button', icon: 'mdi:power', show_name: false }, 1224, false, at), 119));
+  const three = { type: 'sections', sections: [{ type: 'grid', cards: [] }, { type: 'grid', column_span: 2, cards: [] }, { type: 'grid', cards: [] }] };
+  check('three sections: 3 columns of 365.33px in this window', near(w(three, { type: 'vertical-stack', cards: [] }, 1224, false, at), 365.33),
+        w(three, { type: 'vertical-stack', cards: [] }, 1224, false, at));
+  check('a section two columns wide: a stack on 12 of its 24', near(w(three, { type: 'vertical-stack', cards: [] }, 1224, false, ['views', 0, 'sections', 1, 'cards', 0]), 377.33),
+        w(three, { type: 'vertical-stack', cards: [] }, 1224, false, ['views', 0, 'sections', 1, 'cards', 0]));
+  check('max_columns 2: 2 columns of 500px', near(w({ ...three, max_columns: 2 }, { type: 'vertical-stack', cards: [] }, 1224, false, at), 500));
+  check('and why, in words', /3 columns of a masonry view in this window/.test(dashWidth(masonry, [], tile, 1024, true).why));
+
+  // ---- [ADDED v1.1.0] any colour: a palette of ten hues from light to deep and ten greys, each #rrggbb
+  check('the palette: 60 colours, each #rrggbb, none twice', PALETTE.length === 60 && PALETTE.every(c => /^#[0-9a-f]{6}$/.test(c)) && new Set(PALETTE).size === 60);
+  check('its first row a light red, its greys from white to black', PALETTE[0] === '#f4c2c2' && PALETTE[50] === '#ffffff' && PALETTE[55] === '#707070' && PALETTE[59] === '#000000',
+        JSON.stringify([PALETTE[0], PALETTE[50], PALETTE[55], PALETTE[59]]));
+  // ---- [ADDED v1.1.0] the icons: Home Assistant's list as it writes it
+  const LIST = [{ name: 'television', words: 'tv screen' }, { name: 'television-box', words: 'tv' }, { name: 'remote-tv', words: 'tv' },
+    { name: 'speaker', words: 'audio' }, { name: 'volume-high', words: 'audio speaker' }, { name: 'cast-variant', words: '' }];
+  const none = findIcons(null, '');
+  check("no list, no search: the remote's and the house's icons", none[0] === 'power' && none.length === 82 && none.every(n => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(n)), none.length);
+  check('the list read: the house\'s first, then the rest', JSON.stringify(findIcons(LIST, '').slice(82)) === JSON.stringify(['speaker', 'cast-variant']));
+  check('the name itself first, then a name it begins, then a part of a name', JSON.stringify(findIcons(LIST, 'television')) === JSON.stringify(['television', 'television-box']));
+  check('a part of the name', JSON.stringify(findIcons(LIST, 'tv')) === JSON.stringify(['remote-tv', 'television', 'television-box']), JSON.stringify(findIcons(LIST, 'tv')));
+  check('mdi: and capitals as typed', JSON.stringify(findIcons(LIST, ' MDI:Speaker ')) === JSON.stringify(['speaker', 'volume-high']), JSON.stringify(findIcons(LIST, ' MDI:Speaker ')));
+  check('a keyword', JSON.stringify(findIcons(LIST, 'audio')) === JSON.stringify(['speaker', 'volume-high']));
+  check('two words: both', JSON.stringify(findIcons(LIST, 'volume audio')) === JSON.stringify(['volume-high']) && findIcons(LIST, 'kitchen sink').length === 0);
+  check('no list: the house\'s icons searched', JSON.stringify(findIcons(null, 'volume')) === JSON.stringify(['volume-off', 'volume-high', 'volume-mute', 'volume-plus', 'volume-minus']),
+        JSON.stringify(findIcons(null, 'volume')));
+} catch (err) {
+  results.push({ name: 'harness threw', ok: false, detail: String(err && err.stack || err) });
+}
+const failed = results.filter(r => !r.ok);
+document.getElementById('out').textContent = JSON.stringify({ passed: results.length - failed.length, failed }, null, 1);
+</script>
+</body></html>

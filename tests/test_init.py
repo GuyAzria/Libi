@@ -98,7 +98,9 @@ async def test_the_panel_and_every_module_it_imports_carry_one_version(hass: Hom
     frontend = Path(__file__).resolve().parent.parent / "custom_components" / "libi" / "frontend"
     panel = (frontend / "libi-panel.js").read_text(encoding="utf-8")
     imports = re.findall(r"^import [^;]* from '\./([a-z0-9-]+\.js)\?v=([^']*)';", panel, re.M)
-    assert {name for name, _ in imports} == {"libi-core.js", "libi-css.js", "libi-svg.js", "libi-online.js", "libi-ai.js"}
+    # [CHANGED 2026-11-19] And LIBI UI's screen (libi-ui.js, v3.97.0).
+    assert {name for name, _ in imports} == {"libi-core.js", "libi-css.js", "libi-svg.js", "libi-online.js", "libi-ai.js",
+                                             "libi-ui.js"}
     assert all(v == LIBI_VERSION for _, v in imports), imports
     assert all((frontend / name).is_file() for name, _ in imports)
     assert re.findall(r"^export const LIBI_BUILD = '([^']*)';", panel, re.M) == [LIBI_VERSION]

@@ -15,9 +15,20 @@
 """
 HA Full Integration Checker
 ============================
-Version: 1.0.6
+Version: 1.0.7
 
 Single-file static gate for a Home Assistant custom integration.
+
+What changed in 1.0.7, and why
+------------------------------
+Measured on LIBI 3.97.0: 3 WARNs "deprecated DEVICE_CLASS_* constant", none real.
+
+* The deprecated-API scan matched every name that starts with DEVICE_CLASS_.
+  The deprecated ones are the per-class constants (DEVICE_CLASS_TEMPERATURE ...).
+  DEVICE_CLASS_UNITS and DEVICE_CLASS_STATE_CLASSES of
+  homeassistant.components.sensor.const are current mappings: Home Assistant's
+  own template config flow checks a sensor's unit and state class with them.
+  Those two are excluded; every other DEVICE_CLASS_ name is still reported.
 
 What changed in 1.0.6, and why
 ------------------------------
@@ -170,7 +181,9 @@ DEPRECATED = [
      "singular async_forward_entry_setup"),
     (r"\bdevice_state_attributes\b", ERROR, "removed device_state_attributes"),
     (r"\basync_setup_platforms\b", ERROR, "deprecated async_setup_platforms"),
-    (r"\bDEVICE_CLASS_[A-Z_]+", WARN, "deprecated DEVICE_CLASS_* constant"),
+    # 1.0.7: DEVICE_CLASS_UNITS and DEVICE_CLASS_STATE_CLASSES (sensor.const) are current mappings, not the
+    # deprecated per-class constants (DEVICE_CLASS_TEMPERATURE ...).
+    (r"\bDEVICE_CLASS_(?!UNITS\b|STATE_CLASSES\b)[A-Z_]+", WARN, "deprecated DEVICE_CLASS_* constant"),
     (r"\bdatetime\.utcnow\(\)", HOT_WARN, "deprecated datetime.utcnow()"),
     (r"\bdatetime\.now\(\)", HOT_WARN,
      "naive datetime.now(); use homeassistant.util.dt.now()"),

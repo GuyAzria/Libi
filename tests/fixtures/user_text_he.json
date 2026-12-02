@@ -1,4 +1,9 @@
 {
+  "ui_card_name": "שלט טלוויזה",
+  "ui_card_text": "שלט הסלון",
+  "ui_card_button": "חזרה",
+  "zone_guy_at_work": "גיא בעבודה",
+  "design_tv_apps": "בחירה של ערוצים כמו NETFLIX YOUTUBE וכו.. בכרטיס של הטלוויזיה",
   "button": "כפתור",
   "salon": "סלון",
   "salon_lamp": "סלון מנורה",
@@ -40,5 +45,10 @@
   "maximum": "מקסימלי",
   "smart_garden_watering": "השקיית גינה חכמה",
   "minutes": "דקות",
-  "recipient_guy": "גיא"
+  "recipient_guy": "גיא",
+  "ac_card_request": "אני רוצה גם עיצוב של כרטיסים ב AI דרך הממשק של LIBI CHAT  אני רוצה לעשות משהו שאין לאחרים\nשיבנה כרטיס מעוצבים לפי דרישות שאני אבקש למשל זה ה YAML של המזגן בסלון\ntype: thermostat\nentity: climate.pynt_vkl\nfeatures:\n  - type: climate-hvac-modes\n    hvac_modes:\n      - 'off'\n      - heat_cool\n      - cool\n      - heat\n      - dry\n      - fan_only\nהצגה של הטמפרטורה הפנימית הוא מציג 212 במקום 21.2 \nוגם אני לא אוהב את העצוב הסטנדרתי\nכך שאני אוכל לבקש איצוב מודרני בצבע ירוק שקל לראות ושנות את הפרמטרים במזגן",
+  "design_light_yellow": "צהוב בהיר",
+  "design_lighter_and_light_blue_buttons": "תעשה את הצהוב ליותר בהיר וכפתורים בתכלת של HA לדוגמא",
+  "design_tv_remote": "תכין לי כרטיס למסך טלווזיה מלא עם כפתורים להעביר תחנה לבחור ערוץ עם כפתורים שמורים עכבר לסמן של הטלווזיה\nשיראה יפה ונוח",
+  "design_tv_remote_how_it_can": "תבדוק איך כן ניתן ליישם את מה שביקשתי"
 }

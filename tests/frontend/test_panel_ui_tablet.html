@@ -1,0 +1,29 @@
+<!doctype html>
+<!--
+  LIBI for Home Assistant - Copyright (C) 2026 Guy Azria - GPL-3.0-or-later
+  [ADDED v1.0.0 | 2026-11-19] Purpose: LIBI UI - the dashboards read, checked and fixed with Home Assistant's own parts -
+  on the tablet (CLAUDE.md RULE 36; ui_fixture.js).
+  [CHANGED v1.1.0 | 2026-11-30] Purpose: the virtual time it needs, 30 s - its checks spent the 10 s every page had
+  (tools/run_frontend_tests.py 1.3.0).
+-->
+<html><head><meta charset="utf-8"><meta name="virtual-time-budget" content="30000"><meta name="window-size" content="1000,800"><title>libi ui test (tablet)</title></head>
+<body style="margin:0;">
+<pre id="out">RUNNING</pre>
+<script type="module">
+import '../../custom_components/libi/frontend/libi-panel.js';
+import { uiChecks } from './ui_fixture.js';
+
+const results = [];
+const check = (name, cond, detail = '') => {
+  results.push({ name, ok: !!cond, detail: cond ? '' : String(detail) });
+  document.getElementById('out').textContent = 'RUNNING after: ' + name;
+};
+try {
+  await uiChecks(check, { phone: false, tablet: true });
+} catch (err) {
+  results.push({ name: 'harness threw', ok: false, detail: String(err && err.stack || err) });
+}
+const failed = results.filter(r => !r.ok);
+document.getElementById('out').textContent = JSON.stringify({ passed: results.length - failed.length, failed }, null, 1);
+</script>
+</body></html>

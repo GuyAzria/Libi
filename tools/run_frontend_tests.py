@@ -14,12 +14,17 @@
 # more details. <https://www.gnu.org/licenses/>.
 """Run the panel's behavioural tests in a real headless browser.
 
-[ADDED v1.1.0 | 2026-10-26] Purpose: Each page can state its window size, so phone and desktop
-layouts are both testable.
-[ADDED v1.0.0 | 2026-10-26] Purpose: Frontend behaviour a syntax check cannot reach (CLAUDE.md
-RULE 3a). Each tests/frontend/test_*.html loads the real module, runs it against canned websocket
-answers, and writes {"passed": n, "failed": [...]} into <pre id="out">. Chrome or Edge runs it with
---dump-dom; no Node is needed.
+[CHANGED v1.2.0 | 2026-11-29] Purpose: A failure whose words the console cannot show - a name in
+Hebrew, on Windows' cp1252 console - is printed with escapes, not a crash that hid every failure
+after it (CLAUDE.md RULE 3a).
+[CHANGED v1.3.0 | 2026-11-30] Purpose: Each page can state the virtual time it needs, as it states
+its window size: LIBI UI's pages ran out of the 10 s every page had and were dumped half run - all
+214 checks pass in 30 s (2 s of real time). A page dumped before its end says so.
+
+What it is for: frontend behaviour a syntax check cannot reach (CLAUDE.md RULE 3a). Each
+tests/frontend/test_*.html loads the real module, runs it against canned websocket answers, and
+writes {"passed": n, "failed": [...]} into <pre id="out">. Chrome or Edge runs it with --dump-dom;
+no Node is needed.
 
 Usage: python tools/run_frontend_tests.py   (exit 0 when every page passes, 1 otherwise, 2 when no
 browser or no test page was found - never a silent pass)
@@ -58,13 +63,22 @@ def window_size(page):
     return f"{m.group(1)},{m.group(2)}" if m else "1280,900"
 
 
+def time_budget(page):
+    """[ADDED v1.3.0] A page states the virtual time it needs, in ms: <meta name="virtual-time-budget"
+    content="30000">. Without one it gets 10 s. The page's timers run in it; a page still running when
+    it is spent is dumped as it is - and reported so."""
+    m = re.search(r'<meta name="virtual-time-budget" content="(\d+)"', page.read_text(encoding="utf-8"))
+    return int(m.group(1)) if m else 10000
+
+
 def run(exe, page):
+    budget = time_budget(page)
     with tempfile.TemporaryDirectory() as profile:
         proc = subprocess.run(
             [exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox",
              "--allow-file-access-from-files", f"--user-data-dir={profile}",
              f"--window-size={window_size(page)}",
-             "--virtual-time-budget=10000", "--dump-dom", page.as_uri()],
+             f"--virtual-time-budget={budget}", "--dump-dom", page.as_uri()],
             capture_output=True, text=True, encoding="utf-8", timeout=120)
     m = re.search(r'<pre id="out">(.*?)</pre>', proc.stdout, re.S)
     if not m:
@@ -72,10 +86,15 @@ def run(exe, page):
     try:
         return json.loads(html.unescape(m.group(1))), ""
     except ValueError:
-        return None, html.unescape(m.group(1))[:800]
+        text = html.unescape(m.group(1))[:800]
+        # [ADDED v1.3.0] still running when its virtual time was spent: not a hang the page said
+        return None, f"its {budget} ms of virtual time spent - {text}" if text.startswith("RUNNING") else text
 
 
 def main():
+    # [ADDED v1.2.0] every failure printed, whatever the console can show
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     exe = browser()
     pages = sorted((ROOT / "tests" / "frontend").glob("test_*.html"))
     if not exe or not pages:

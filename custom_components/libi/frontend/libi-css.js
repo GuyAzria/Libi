@@ -14,20 +14,12 @@
  */
 /**
  * LIBI Panel - Styles
- * v3.96.1
+ * v3.99.9
  */
-// [CHANGED v3.96.0 | 2026-11-11] Purpose: LOAD's filter (.auto-filter) and rows it hides; a condition kept as it is
-//   (.opaque-tag on its block, .opaque-config in the Inspector). What a MOVE sets on a device (.move-key) and the colour
-//   it holds (.pin-swatch) on its block; in the Inspector the palette and its swatches (.move-color, .swatch), the
-//   slider (.move-range), and why a MOVE is red (.move-why) - and why a contact is (.why). The + point's menu in
-//   groups with their names (.palette-group, .palette-label), scrolling inside when the screen is short (.palette-body).
-//   RAND's tick on its block (.calc-tag); in the Inspector MUX's inputs, a row each (.mux-inputs, .mux-row, .mux-n,
-//   .mux-del). The + point's menu in two steps: the categories (.palette-cats, .pal-cat), then the blocks of one with
-//   their names (.palette-head, .pal-back, .palette-items, .pal-item).
-// [CHANGED v3.96.1 | 2026-11-18] Purpose: An IN pin: a value, or a variable by its name, id and value now, and the
-//   button that chooses one (.in-field, .in-row, .in-var, .in-pick, .in-clear, .in-del, .in-add). MUX's rows (.mux-row,
-//   .mux-n, .mux-del) and the + point's groups of 3.96.0 (.palette-group, .palette-label, .palette-row.wrap), used no
-//   more, are gone.
+// [CHANGED v3.99.8 | 2026-11-30] Purpose: LIBI UI's "Put the card on a dashboard": a new card or in the place of one
+//   (.ui-target-modes), and the card it would replace drawn, acting on nothing (.ui-target-card).
+// [CHANGED v3.99.9 | 2026-11-30] Purpose: a NET's card is only added to a dashboard, never put in the place of a card
+//   (the user, 2026-11-30): .ui-target-modes and .ui-target-card are taken out with the choice they drew.
 export const getStyles = () => `
 :host { display: block; height: 100vh; overflow-y: hidden; background: var(--primary-background-color, #f5f5f5); color: var(--primary-text-color, #212121); font-family: var(--primary-font-family, sans-serif); box-sizing: border-box; direction: ltr !important; text-align: left; }
 /* [ADDED v3.35.0] Colour tokens. The light values are the colours the panel always used; the
@@ -878,5 +870,149 @@ export const getStyles = () => `
 @media (max-width: 768px) {
     .ver-modal { padding: 16px; max-height: 90vh; }
     .ver-use { width: 100%; }
+}
+/* [ADDED v3.97.0] LIBI UI: the dashboards, over the whole panel as LIBI's dialogs are; the cards drawn by Home Assistant
+   itself. One breakpoint, the panel's (768px): a phone shows the list or one card, with the way back to the list. */
+.ui-screen { display: none; }
+.ui-screen.open { display: flex; flex-direction: column; position: fixed; inset: 0; z-index: 1500; background: var(--primary-background-color, #fafafa); color: var(--primary-text-color, #212121); text-align: start; }
+.ui-top { display: flex; align-items: center; gap: 8px; padding-block: 8px; padding-inline: 16px; border-bottom: 1px solid var(--divider-color, #e0e0e0); background: var(--app-header-background-color, var(--card-background-color, #fff)); }
+.ui-title { flex: 1 1 auto; min-width: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-top-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ui-close { font-size: 20px; width: 40px; padding: 0; }
+.ui-status { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-block: 6px; padding-inline: 16px; font-size: 13px; min-height: 20px; }
+.ui-busy, .ui-summary { color: var(--secondary-text-color, #757575); }
+.ui-error { color: var(--error-color, #f44336); overflow-wrap: anywhere; }
+.ui-ok { color: var(--success-color, #43a047); overflow-wrap: anywhere; }
+.ui-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(260px, 38%) minmax(0, 1fr); }
+.ui-list { overflow: auto; border-inline-end: 1px solid var(--divider-color, #e0e0e0); padding: 8px; }
+.ui-detail { overflow: auto; padding-block: 12px; padding-inline: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ui-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-block-end: 8px; }
+.ui-chip { min-height: 40px; padding-inline: 14px; border-radius: 20px; border: 1px solid var(--divider-color, #e0e0e0); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.ui-chip.on { background: var(--primary-color, #03a9f4); color: #fff; border-color: transparent; }
+.ui-all { width: 100%; margin-block-end: 8px; }
+.ui-groupby { align-items: center; }
+/* [ADDED v3.97.2] What Apply or Back to the original did, beside them; the original of a dashboard, kept for good. */
+.ui-result { padding: 10px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; border-inline-start: 4px solid var(--res); background: var(--card-background-color, #fff); overflow-wrap: anywhere; }
+.ui-result.ok { --res: var(--success-color, #43a047); }
+.ui-result.bad { --res: var(--error-color, #f44336); color: var(--error-color, #f44336); }
+.ui-original { padding-block: 6px; border-block-end: 1px solid var(--divider-color, #e0e0e0); font-weight: 600; }
+/* [ADDED v3.97.1] A group of the list - a category, a room, a dashboard: folds, with its count and its worst. */
+.ui-cat { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding-block: 8px; padding-inline: 8px; margin-block-start: 4px; border: none; border-radius: 8px; background: rgba(127, 127, 127, .08); color: inherit; font: inherit; font-weight: 700; cursor: pointer; text-align: start; }
+.ui-cat-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-cat-count { flex: 0 0 auto; min-width: 24px; padding-inline: 8px; border-radius: 12px; background: var(--primary-color, #03a9f4); color: #fff; font-size: 12px; text-align: center; }
+.ui-cat-fold { flex: 0 0 auto; width: 16px; color: var(--secondary-text-color, #757575); }
+.ui-item-label bdi, .ui-item-type bdi { unicode-bidi: isolate; }
+.ui-group { font-size: 12px; font-weight: 700; color: var(--secondary-text-color, #757575); padding-block: 10px 4px; padding-inline: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-item, .ui-res { display: flex; align-items: flex-start; gap: 8px; width: 100%; text-align: start; padding: 10px 8px; min-height: 44px; border: none; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.ui-res { cursor: default; flex-wrap: wrap; }
+.ui-item.sel { background: rgba(127, 127, 127, .14); }
+@media (hover: hover) { .ui-item:hover { background: rgba(127, 127, 127, .10); } }
+.ui-dot { flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%; margin-block-start: 5px; background: var(--success-color, #43a047); }
+.ui-item-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ui-item-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-item-sub { font-size: 12px; color: var(--secondary-text-color, #757575); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.ui-item-type { flex: 0 0 auto; max-width: 30%; font-size: 11px; color: var(--secondary-text-color, #757575); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvl-error { --lvl: var(--error-color, #f44336); }
+.lvl-warning { --lvl: var(--warning-color, #ff9800); }
+.lvl-info { --lvl: var(--info-color, #039be5); }
+.lvl-idea { --lvl: var(--success-color, #43a047); }
+.ui-dot.lvl-error, .ui-dot.lvl-warning, .ui-dot.lvl-info, .ui-dot.lvl-idea { background: var(--lvl); }
+.ui-detail-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ui-detail-head b { font-size: 17px; overflow-wrap: anywhere; }
+/* [ADDED v3.99.7] The card's name and, beside it, the pencil that names it in LIBI's list. */
+.ui-detail-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ui-detail-name b { min-width: 0; }
+.ui-findings { display: flex; flex-direction: column; gap: 8px; }
+.ui-finding { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; border-inline-start: 4px solid var(--lvl); background: var(--card-background-color, #fff); }
+.ui-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: var(--lvl); color: #fff; }
+.ui-finding-text { flex: 1 1 240px; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.ui-finding-acts, .ui-acts, .ui-box-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.ui-screen .btn { min-height: 40px; background: var(--primary-color, #03a9f4); color: #fff; }
+.ui-screen .btn.btn-ghost { background: transparent; color: var(--primary-text-color, #212121); border: 1px solid var(--divider-color, #e0e0e0); }
+.ui-screen .btn.danger { background: var(--error-color, #f44336); color: #fff; }
+.ui-screen .btn:disabled { opacity: .55; cursor: default; }
+.ui-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 8px; background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #e0e0e0); min-width: 0; }
+.ui-box-title { font-weight: 700; overflow-wrap: anywhere; }
+.ui-box input[type=text], .ui-box select, .ui-box textarea { min-height: 40px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--primary-background-color, #fafafa); color: inherit; font: inherit; max-width: 100%; min-width: 0; }
+.ui-ai-text { width: 100%; resize: vertical; }
+/* [ADDED v3.99.0] The design conversation: LIBI's AI chat bubbles, the newest at the bottom. */
+.ui-chat { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; padding: 4px; border-radius: 6px; background: var(--primary-background-color, #fafafa); }
+.ui-fix-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ui-fix-row > * { flex: 1 1 140px; }
+.ui-fix-result { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.ui-note { font-size: 12px; color: var(--secondary-text-color, #757575); overflow-wrap: anywhere; }
+.ui-version { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 13px; }
+.ui-colors { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui-swatch { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--divider-color, #e0e0e0); background: var(--sw); cursor: pointer; padding: 0; }
+.ui-swatch.on { border: 3px solid var(--primary-text-color, #212121); }
+.ui-tick { display: flex; gap: 8px; align-items: center; min-height: 40px; }
+/* [CHANGED v3.99.6] The card now and the new card side by side at the top (.ui-stage), each as wide as its dashboard
+   draws it in this window - the width set on it (libi-ui.js dashWidth) - never wider than the page; where two do not
+   fit (a phone, a tablet beside the list), the new card comes under the card now. */
+.ui-stage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; min-width: 0; }
+.ui-preview { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.ui-preview-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; font-size: 12px; font-weight: 700; color: var(--secondary-text-color, #757575); margin-block-end: 4px; }
+.ui-preview-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-screen .btn.ui-pencil { flex: 0 0 auto; min-width: 40px; padding-inline: 10px; font-size: 18px; line-height: 1; }
+/* [ADDED v3.99.6] Edit mode: the card - acting on no device meanwhile - and its editor beside it, under it where the two
+   do not fit (a phone, a tablet beside the list). The editor's parts: a row for each, a grid's cards in its rows, laid
+   the way Home Assistant reads (dir on .ui-mini-grid); every target 40px high. */
+.ui-stage.editing .ui-card-slot { pointer-events: none; }
+.ui-editor { flex: 1 1 300px; min-width: 0; max-width: 560px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px; background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #e0e0e0); }
+.ui-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ui-outline { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow-y: auto; }
+.ui-part { display: flex; align-items: center; gap: 6px; min-height: 40px; padding-block: 4px; padding-inline: calc(8px + var(--depth, 0) * 14px) 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; min-width: 0; }
+.ui-part-kind { flex: 0 0 auto; font-size: 11px; font-weight: 700; color: var(--secondary-text-color, #757575); }
+.ui-part-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-mini-grid { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 4px; margin-inline-start: calc(8px + var(--depth, 0) * 14px); }
+.ui-cell { min-height: 44px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; border: 1px solid var(--divider-color, #e0e0e0); border-radius: 6px; background: var(--primary-background-color, #fafafa); color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+.ui-cell bdi { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-cell ha-icon { --mdc-icon-size: 18px; }
+.ui-part.sel, .ui-cell.sel { border-color: var(--primary-color, #03a9f4); background: rgba(3, 169, 244, .12); }
+@media (hover: hover) { .ui-part:hover, .ui-cell:hover { background: rgba(127, 127, 127, .10); } }
+.ui-props { display: flex; flex-direction: column; gap: 10px; padding-block-start: 10px; border-block-start: 1px solid var(--divider-color, #e0e0e0); }
+.ui-props-title { font-weight: 700; overflow-wrap: anywhere; }
+.ui-prop { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 0; }
+.ui-prop > span:first-child, .ui-ticks { color: var(--secondary-text-color, #757575); }
+.ui-ticks { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; }
+.ui-editor input[type=text], .ui-editor input[type=search], .ui-editor select { min-height: 40px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--primary-background-color, #fafafa); color: inherit; font: inherit; max-width: 100%; min-width: 0; }
+.ui-moves { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ui-moves .btn { min-width: 40px; }
+.ui-count { min-width: 24px; text-align: center; font-weight: 700; }
+.ui-swatch.none { background: transparent; color: var(--secondary-text-color, #757575); font-size: 16px; line-height: 1; }
+/* [ADDED v3.99.7] Any colour: none, the browser's own picker and a #rrggbb in a row; a palette of ten hues from light to
+   deep and ten greys - its cells as wide as the editor gives them, square; Home Assistant's own colours folded under
+   them. A table of icons, each a 44px target, scrolled in its own box. */
+.ui-color-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.ui-color-any { flex: 0 0 auto; width: 56px; height: 40px; padding: 2px; border: 1px solid var(--divider-color, #e0e0e0); border-radius: 6px; background: transparent; cursor: pointer; }
+.ui-palette { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; max-width: 440px; }
+.ui-pal { aspect-ratio: 1; min-width: 0; min-height: 24px; padding: 0; border: 1px solid rgba(127, 127, 127, .35); border-radius: 4px; background: var(--sw); cursor: pointer; }
+.ui-pal.on { outline: 3px solid var(--primary-text-color, #212121); outline-offset: 1px; }
+.ui-theme-colors > summary { padding-block: 10px; cursor: pointer; color: var(--secondary-text-color, #757575); }
+.ui-icon-now { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: 0 0 auto; }
+.ui-editor .ui-color-row input.ui-edit-text { flex: 1 1 8em; }
+.ui-editor .ui-color-row input.ui-hex { flex: 0 1 9em; width: 9em; }
+.ui-icon-picker { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ui-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; max-height: 264px; overflow-y: auto; padding: 2px; }
+.ui-icon-cell { min-height: 44px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; border: 1px solid var(--divider-color, #e0e0e0); border-radius: 6px; background: var(--primary-background-color, #fafafa); color: inherit; font: inherit; cursor: pointer; }
+.ui-icon-cell.on { border-color: var(--primary-color, #03a9f4); background: rgba(3, 169, 244, .12); }
+.ui-icon-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; }
+@media (hover: hover) { .ui-icon-cell:hover, .ui-pal:hover { filter: brightness(.95); } }
+.ui-card-slot { min-height: 60px; }
+.ui-after-yaml { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ui-yaml { width: 100%; font-family: monospace; font-size: 12px; min-height: 160px; border-radius: 6px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--card-background-color, #fff); color: inherit; padding: 8px; direction: ltr; text-align: start; }
+.ui-yaml-mini { font-size: 11px; max-height: 200px; overflow: auto; background: var(--card-background-color, #fff); padding: 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: start; }
+.ui-empty { padding: 24px; color: var(--secondary-text-color, #757575); text-align: center; }
+.ui-back { display: none; align-self: flex-start; }
+@media (max-width: 768px) {
+    .ui-top { padding-inline: 8px; }
+    .ui-title { font-size: 16px; }
+    .ui-status { padding-inline: 8px; }
+    .ui-body { grid-template-columns: minmax(0, 1fr); }
+    .ui-screen.detail-open .ui-list { display: none; }
+    .ui-screen:not(.detail-open) .ui-detail { display: none; }
+    .ui-list { border-inline-end: none; }
+    .ui-back { display: inline-flex; }
+    .ui-detail { padding-inline: 8px; }
 }
 `;

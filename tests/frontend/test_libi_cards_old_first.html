@@ -1,0 +1,64 @@
+<!doctype html>
+<!--
+  LIBI for Home Assistant - Copyright (C) 2026 Guy Azria - GPL-3.0-or-later
+  [ADDED v1.2.0 | 2026-11-25] Purpose: LIBI's card file loaded after an older copy of it - as when a dashboard with
+  LIBI's thermostat card on it (the user's, with card file 1.0.0) is opened before LIBI. A browser keeps the first card
+  defined under a name for the page's life, so the older card stays the dashboards' until the page is loaded again;
+  this file's card is there under its version's own name (libi-thermostat-card-1-2-0), which LIBI's previews draw with,
+  and the newest file on the page is the one named in window.LIBI_CARDS.
+-->
+<html><head><meta charset="utf-8"><title>libi cards after an older copy</title></head>
+<body style="margin:0;">
+<pre id="out">RUNNING</pre>
+<script>
+  window.__errors = [];
+  window.addEventListener('error', (e) => window.__errors.push(String(e.message)));
+  // an older copy of the card file, loaded first by a dashboard: its card under the name, and its version
+  class OlderCard extends HTMLElement { setConfig() { this.older = true; } }
+  customElements.define('libi-thermostat-card', OlderCard);
+  window.LIBI_CARDS_VERSION = '1.0.0';
+  window.LIBI_CARDS = { version: '1.1.9', tag: 'libi-thermostat-card-1-1-9' };
+  window.loadCardHelpers = async () => ({ createCardElement: (config) => {
+    const el = document.createElement('div');
+    el.config = config;
+    return el;
+  } });
+</script>
+<script src="../../custom_components/libi/frontend/libi-cards.js"></script>
+<script type="module">
+const results = [];
+const check = (name, cond, detail = '') => {
+  results.push({ name, ok: !!cond, detail: cond ? '' : String(detail) });
+  document.getElementById('out').textContent = 'RUNNING after: ' + name;
+};
+const throws = (fn) => { try { fn(); return false; } catch (e) { return true; } };
+const load = () => new Promise((resolve, reject) => {
+  const s = document.createElement('script');
+  s.src = '../../custom_components/libi/frontend/libi-cards.js';
+  s.onload = resolve;
+  s.onerror = reject;
+  document.body.appendChild(s);
+});
+try {
+  const OWN = 'libi-thermostat-card-1-2-0';
+  check('loaded after an older copy: no error', window.__errors.length === 0, JSON.stringify(window.__errors));
+  check("the older card stays the browser's under the name, for the page's life", customElements.get('libi-thermostat-card') === OlderCard);
+  check("this file's card is there under its version's own name", !!customElements.get(OWN) && customElements.get(OWN) !== OlderCard);
+  check('and named the newest on the page - what LIBI draws its previews with', JSON.stringify(window.LIBI_CARDS) === JSON.stringify({ version: '1.2.0', tag: OWN }),
+        JSON.stringify(window.LIBI_CARDS));
+  const card = document.createElement(OWN);
+  check("it is this file's card: it checks its buttons", throws(() => card.setConfig({ entity: 'climate.slvn', buttons: 'sky' }))
+        && !throws(() => card.setConfig({ entity: 'climate.slvn', buttons: 'light-blue' })));
+  check('and colours them', /--secondary-text-color: var\(--light-blue-color, #03a9f4\)/.test(card.shadowRoot.querySelector('style').textContent),
+        card.shadowRoot.querySelector('style').textContent);
+  // a newer file already on the page stays the one named: 1.10.0 is newer than 1.2.0 (by number, not by letter)
+  window.LIBI_CARDS = { version: '1.10.0', tag: 'libi-thermostat-card-1-10-0' };
+  await load();
+  check('a newer card file stays the one named, compared by number', window.LIBI_CARDS.version === '1.10.0' && window.__errors.length === 0, JSON.stringify(window.LIBI_CARDS));
+} catch (err) {
+  results.push({ name: 'harness threw', ok: false, detail: String(err && err.stack || err) });
+}
+const failed = results.filter(r => !r.ok);
+document.getElementById('out').textContent = JSON.stringify({ passed: results.length - failed.length, failed }, null, 1);
+</script>
+</body></html>

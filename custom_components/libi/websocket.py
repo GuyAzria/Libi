@@ -11,18 +11,12 @@
 # ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
 # FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
 # more details. <https://www.gnu.org/licenses/>.
-# [CHANGED v3.95.5 | 2026-11-11] Purpose: The review of the release (RULE 41): libi/list_automations names the NETs of each
-#   project that holds an automation (nets), so the panel offers a NET its own automation again, as libi/get_automation
-#   allows; and the language check of the AI chat leaves the names of the house out (ai.house_names). libi/get_automation
-#   checks who holds an automation for any load into a project - a NET or not - not only one with a net_id - reading the
-#   automations and who holds them under one lock. The names of the NETs on the page are names of the house too.
-# [CHANGED v3.96.0 | 2026-11-11] Purpose: The user (2026-11-11): "automations, scripts and scenes all go from YAML to LIBI
-#   and back". LOAD read automations only. libi/list_automations lists the scripts and the scenes too (but the
-#   recipients of LIBI Global, and a scene with no id), libi/get_automation opens one by its kind (domain), and a script
-#   or a scene opened into a NET is that entry from then on, exactly as an automation is: its V1 and V2, one project
-#   per entry, updated under its own key, never deleted by a save, drawn again from Home Assistant when the project
-#   opens (_opened_of, _compile_nets, _hydrate_project_nets). The AI chat's draft says when a light takes its colour by
-#   name from a list whose names Home Assistant does not all know - it would turn white (ai.colour_notes).
+# [CHANGED v3.99.7 | 2026-11-30] Purpose: The user (2026-11-30): "change the card's name as the list shows it - TV
+#   remote, under Media". libi/ui_name keeps a card's name and category in LIBI's list in ui.json (ui.set_name) - the
+#   dashboard is not changed - and libi/ui_scan names each card so (ui.match_names).
+# [CHANGED v3.99.9 | 2026-11-30] Purpose: The release review (CLAUDE.md RULE 38, 41): libi/ui_days gives the days
+#   script a key no script of Home Assistant holds - scripts.yaml's, and those of a package or an include (their
+#   states) - and refuses when its 49 keys are all taken; it went on to the 49th and wrote over it.
 import asyncio
 import copy
 import hashlib
@@ -42,11 +36,12 @@ import yaml
 
 from homeassistant.components import websocket_api
 from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE
+from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.file import write_utf8_file_atomic
 
-from . import ai, online, recipients
+from . import ai, online, recipients, ui
 from .const import RECIPIENT_PREFIX
 from .libi_to_yaml import ast_to_yaml, verify_round_trip, net_level, same_config, slugify
 from .yaml_to_libi import called_actions, entry_to_ast, yaml_to_ast
@@ -1371,6 +1366,11 @@ def async_register_websockets(hass: HomeAssistant) -> None:
         ws_handle_net_versions, ws_handle_net_helpers, ws_handle_local_names, ws_handle_local_name_set,
         ws_handle_phones, ws_handle_global, ws_handle_global_plan, ws_handle_global_done,
         ws_handle_global_move_plan, ws_handle_global_move_done, ws_handle_online_fire,
+        # [ADDED v3.97.0] LIBI UI
+        ws_handle_ui_scan, ws_handle_ui_fix_plan, ws_handle_ui_fix_create, ws_handle_ui_redesign,
+        ws_handle_ui_design_ai, ws_handle_ui_style, ws_handle_ui_record, ws_handle_ui_versions, ws_handle_ui_days,
+        ws_handle_ui_card_from_text, ws_handle_ui_card_file,  # [ADDED v3.98.0] LIBI's card file
+        ws_handle_ui_name,  # [ADDED v3.99.7] a card's name and category in LIBI's list
     ):
         websocket_api.async_register_command(hass, handler)
     _LOGGER.debug("[libi] WebSocket commands registered")
@@ -2610,7 +2610,8 @@ async def ws_handle_net_card(hass: HomeAssistant, connection: websocket_api.Acti
     alias = config.get("alias") if isinstance(config, dict) else ""
     card = ai.card_for_config(hass, config, str(msg["net"].get("name") or alias or "LIBI")[:60])
     text = yaml.dump(card, default_flow_style=False, allow_unicode=True, sort_keys=False) if card else ""
-    connection.send_result(msg["id"], {"yaml": text})
+    # [CHANGED v3.97.0] And the card itself, for LIBI UI's Design (the panel's NET card sidebar).
+    connection.send_result(msg["id"], {"yaml": text, "card": card or None})
 
 
 # [ADDED v3.36.0] ------------------------------------------------------------------- AI chat
@@ -2906,3 +2907,585 @@ def _draw_draft(hass: HomeAssistant, draft: dict) -> dict:
         return {"error": f"The draft could not be drawn: {ai._sanitize(err)}"}
     report = verify_round_trip(hass, draft["auto"]) if draft["level"] == "automation" else {"ok": True}
     return {"net": net, "round_trip": {"ok": bool(report.get("ok")), "issues": report.get("issues", [])[:10]}}
+
+
+# ---- [ADDED v3.97.0] LIBI UI: the dashboards as they are, and fixes made of Home Assistant's own parts (ui.py) -------
+# The user's condition (2026-11-19): delete LIBI, and everything on the dashboards keeps working. Nothing here writes a
+# dashboard: the panel reads and saves them through Home Assistant's own lovelace API, after LIBI recorded the version
+# it changes (libi/ui_record). LIBI makes template helpers through Home Assistant's own config flow and remembers what it
+# made (ui.json), so nothing it did not make is ever taken for its own.
+UI_FILE = "ui.json"
+UI_VERSIONS_FILE = "ui.versions.json"
+
+
+def _ui_path(hass: HomeAssistant, name: str = UI_FILE) -> str:
+    return os.path.join(_get_projects_dir(hass), name)
+
+
+def _read_ui_sync(hass: HomeAssistant, name: str = UI_FILE) -> dict | None:
+    """[ADDED v3.97.0] ui.json or ui.versions.json: {} when it does not exist yet, None when it cannot be read - and None
+    is never written over."""
+    path = _ui_path(hass, name)
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.error("[libi] %s could not be read, leaving it untouched: %s", name, err)
+        return None
+    if not isinstance(data, dict):
+        _LOGGER.error("[libi] %s is not in the expected shape, leaving it untouched", name)
+        return None
+    return data
+
+
+def _ui_update_sync(hass: HomeAssistant, change, name: str = UI_FILE) -> dict | None:
+    """[ADDED v3.97.0] Reads, changes and writes one of LIBI UI's files under the lock. Nothing is written when it
+    cannot be read (None) or when nothing changed."""
+    with _FILE_LOCK:
+        data = _read_ui_sync(hass, name)
+        if data is None:
+            return None
+        new = change(copy.deepcopy(data))
+        if new != data:
+            os.makedirs(_get_projects_dir(hass), exist_ok=True)
+            write_utf8_file_atomic(_ui_path(hass, name), json.dumps(new, indent=2, ensure_ascii=False, default=str))
+        return new
+
+
+def _ui_made(data: dict | None) -> list[dict]:
+    return [m for m in ((data or {}).get("made") or []) if isinstance(m, dict)]
+
+
+def _ui_readings(hass: HomeAssistant, made: list[dict]) -> dict:
+    """[ADDED v3.97.0] entity_id -> {attribute: the helper LIBI made that holds it fixed}, for helpers that still exist."""
+    out: dict = {}
+    for m in made:
+        if m.get("kind") == "fix" and m.get("source") and m.get("attribute") and hass.states.get(str(m.get("entity_id"))):
+            out.setdefault(str(m["source"]), {})[str(m["attribute"])] = str(m["entity_id"])
+    return out
+
+
+def _ui_stamp() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# [ADDED v3.98.0] LIBI's card file (frontend/libi-cards.js), copied to /config/www/libi - a dashboard resource of its own,
+# as a HACS card is, so the cards made with it keep working when LIBI is deleted (the user, 2026-11-19). LIBI writes it
+# only when the user applies a card that needs it, and deletes it only when the user puts the original cards back - and
+# only the file it wrote and recorded in ui.json (CLAUDE.md RULE 38).
+CARD_FILE = "libi-cards.js"
+_CARD_FILE_MARK = "LIBI's cards - a dashboard resource of its own"
+_CARD_FILE_VERSION = re.compile(r"const VERSION = '([0-9.]+)';")
+
+
+def _card_file_paths(hass: HomeAssistant) -> tuple[str, str, str]:
+    www = hass.config.path("www")
+    return www, os.path.join(www, "libi", CARD_FILE), os.path.join(os.path.dirname(__file__), "frontend", CARD_FILE)
+
+
+def _card_file_version(text: str | None) -> str | None:
+    found = _CARD_FILE_VERSION.search(text or "")
+    return found.group(1) if found else None
+
+
+def _card_file_status_sync(hass: HomeAssistant) -> dict:
+    """[ADDED v3.98.0] The card file as it is: there or not, LIBI's or not, its version and this LIBI's."""
+    _www, target, source = _card_file_paths(hass)
+    with open(source, encoding="utf-8") as f:
+        current = _card_file_version(f.read())
+    out = {"installed": False, "ours": False, "version": None, "current": current,
+           "url": f"{ui.CARD_FILE_URL}?v={current}", "path": f"www/libi/{CARD_FILE}"}
+    if os.path.isfile(target):
+        try:
+            with open(target, encoding="utf-8") as f:
+                there = f.read()
+        except (OSError, UnicodeDecodeError):
+            there = ""
+        out.update(installed=True, ours=_CARD_FILE_MARK in there, version=_card_file_version(there))
+    return out
+
+
+def _card_file_install_sync(hass: HomeAssistant) -> dict:
+    """[ADDED v3.98.0] Copies the card file to /config/www/libi, then records it in ui.json. Nothing is written when
+    ui.json cannot be read, or when a file there is not LIBI's."""
+    www, target, source = _card_file_paths(hass)
+    with _FILE_LOCK:
+        data = _read_ui_sync(hass)
+        if data is None:
+            return {"error": "read_failed"}
+        with open(source, encoding="utf-8") as f:
+            text = f.read()
+        version = _card_file_version(text)
+        www_existed = os.path.isdir(www)
+        written = False
+        if os.path.isfile(target):
+            with open(target, encoding="utf-8") as f:
+                there = f.read()
+            if _CARD_FILE_MARK not in there:
+                return {"error": "not_ours"}
+            if there != text:
+                write_utf8_file_atomic(target, text)
+                written = True
+        else:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            write_utf8_file_atomic(target, text)
+            written = True
+        with open(target, encoding="utf-8") as f:
+            if f.read() != text:
+                raise OSError("the file reads back otherwise than it was written")
+        record = {"path": f"www/libi/{CARD_FILE}", "version": version}
+        kept = data.get("card_file") if isinstance(data.get("card_file"), dict) else {}
+        if {k: kept.get(k) for k in record} != record:
+            new = {**data, "libi_ui": 1, "card_file": {**record, "stamp": _ui_stamp()}}
+            os.makedirs(_get_projects_dir(hass), exist_ok=True)
+            write_utf8_file_atomic(_ui_path(hass), json.dumps(new, indent=2, ensure_ascii=False, default=str))
+    return {"url": f"{ui.CARD_FILE_URL}?v={version}", "version": version, "written": written,
+            "www_existed": www_existed}
+
+
+def _card_file_remove_sync(hass: HomeAssistant) -> dict:
+    """[ADDED v3.98.0] Deletes the card file - only when LIBI recorded writing it and it is LIBI's - and its folder when
+    nothing else is in it."""
+    _www, target, _source = _card_file_paths(hass)
+    with _FILE_LOCK:
+        data = _read_ui_sync(hass)
+        if data is None:
+            return {"error": "read_failed"}
+        removed = False
+        if os.path.isfile(target):
+            if not isinstance(data.get("card_file"), dict):
+                return {"error": "not_ours"}
+            with open(target, encoding="utf-8") as f:
+                if _CARD_FILE_MARK not in f.read():
+                    return {"error": "not_ours"}
+            os.remove(target)
+            removed = True
+            try:
+                os.rmdir(os.path.dirname(target))
+            except OSError:
+                pass  # something else is in the folder: it stays
+        if "card_file" in data:
+            new = {k: v for k, v in data.items() if k != "card_file"}
+            write_utf8_file_atomic(_ui_path(hass), json.dumps(new, indent=2, ensure_ascii=False, default=str))
+    return {"removed": removed}
+
+
+def _card_yaml(card: Any) -> str:
+    return yaml.dump(card, default_flow_style=False, allow_unicode=True, sort_keys=False) if card else ""
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "libi/ui_scan",
+    vol.Required("dashboards"): [dict],
+    vol.Optional("resources", default=[]): [dict],
+    vol.Optional("precision", default={}): dict,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_scan(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] The dashboards the panel read from Home Assistant, each card with what is wrong on it and the fix
+    LIBI can make - read only. Runs on the event loop: it reads Home Assistant's registries (CLAUDE.md RULE 13)."""
+    data = await hass.async_add_executor_job(_read_ui_sync, hass)
+    made = _ui_made(data)
+    # [ADDED v3.97.2] The cards LIBI changed, with their originals - found again after a restart.
+    versions = await hass.async_add_executor_job(_read_ui_sync, hass, UI_VERSIONS_FILE)
+    changed = versions.get("cards") if isinstance(versions, dict) and isinstance(versions.get("cards"), dict) else {}
+    # [CHANGED v3.99.7] and the names the user gave cards in LIBI - none when ui.json cannot be read
+    report = ui.scan(hass, msg["dashboards"], msg["resources"], made, msg["precision"], changed,
+                     names=(data or {}).get("names"))
+    report["originals"] = sorted(versions.get("originals") or {}) if isinstance(versions, dict) else []
+    report["card_file"] = await hass.async_add_executor_job(_card_file_status_sync, hass)  # [ADDED v3.98.0]
+    report.update(made=made, style=ui.clean_style((data or {}).get("style")), record_unreadable=data is None,
+                  ha_version=HA_VERSION, ai=bool(ai.ai_status(ai.ai_settings(hass)).get("configured")))
+    connection.send_result(msg["id"], report)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "libi/ui_fix_plan", vol.Required("spec"): dict})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_fix_plan(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] What a value fixed or converted would be, rendered by Home Assistant - nothing is made."""
+    connection.send_result(msg["id"], ui.fix_plan(hass, msg["spec"]))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "libi/ui_fix_create", vol.Required("spec"): dict})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_fix_create(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] The template sensor of a fix, made through Home Assistant's own template flow - the plan is made
+    again here from the fix itself, never taken from the browser. A helper that already holds the same template is used
+    again; LIBI records what it made (ui.json), and when it cannot read that record, it makes nothing."""
+    plan = ui.fix_plan(hass, msg["spec"])
+    if not plan["ok"]:
+        connection.send_error(msg["id"], "invalid_fix", plan["error"])
+        return
+    if plan["existing"]:
+        connection.send_result(msg["id"], {"entity_id": plan["existing"], "created": False, "now": plan["now"]})
+        return
+    if await hass.async_add_executor_job(_read_ui_sync, hass) is None:
+        connection.send_error(msg["id"], "read_failed", f"{UI_FILE} could not be read, so LIBI could not record what it "
+                                                        "makes: nothing was made")
+        return
+    try:
+        made = await ui.async_create_helper(hass, "sensor", {
+            "name": plan["name"], "state": plan["state"], "unit_of_measurement": plan["unit_of_measurement"],
+            "device_class": plan["device_class"], "state_class": plan["state_class"]})
+    except ValueError as err:
+        connection.send_error(msg["id"], "helper_refused", str(err))
+        return
+    record = {"kind": "fix", "entity_id": made["entity_id"], "entry_id": made["entry_id"],
+              "source": plan["spec"]["entity"], "attribute": plan["spec"].get("attribute"), "spec": plan["spec"],
+              "created": _ui_stamp()}
+    saved = await hass.async_add_executor_job(
+        _ui_update_sync, hass, lambda d: {**d, "libi_ui": 1, "made": _ui_made(d) + [record]})
+    connection.send_result(msg["id"], {"entity_id": made["entity_id"], "created": True, "now": plan["now"],
+                                       "recorded": saved is not None})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "libi/ui_redesign",
+    vol.Required("card"): dict,
+    vol.Optional("style"): vol.Any(None, dict),
+    # [ADDED v3.98.0] The card as it is, in one card: LIBI's thermostat card, its reading from LIBI's helper.
+    vol.Optional("same", default=False): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_redesign(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] LIBI's modern form of a card, made of Home Assistant's own cards, in the house style - with the
+    readings LIBI fixed (the AC's temperature) shown from their helpers. Checked like any card LIBI hands over."""
+    data = await hass.async_add_executor_job(_read_ui_sync, hass) or {}
+    readings = _ui_readings(hass, _ui_made(data))
+    if msg["same"]:
+        # [ADDED v3.98.0] Deterministic: the user's own card, its type and the helper LIBI made - nothing of a model's.
+        same, notes = ui.libi_card(hass, msg["card"], readings)
+        if same is None:
+            connection.send_result(msg["id"], {"ok": False, "notes": notes})
+            return
+        connection.send_result(msg["id"], {"ok": True, "card": same, "yaml": _card_yaml(same), "notes": notes,
+                                           "card_file": True})
+        return
+    style = msg.get("style") if msg.get("style") is not None else data.get("style")
+    card, notes = ui.redesign(hass, msg["card"], style, readings)
+    if card is None:
+        connection.send_result(msg["id"], {"ok": False, "notes": notes})
+        return
+    allowed = set(ui.card_entities(msg["card"])) | {h for r in readings.values() for h in r.values()}
+    out, errors, more = ui.clean_card(hass, card, allowed)
+    if out is None:
+        connection.send_result(msg["id"], {"ok": False, "notes": errors})
+        return
+    connection.send_result(msg["id"], {"ok": True, "card": out, "yaml": _card_yaml(out), "notes": notes + more})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "libi/ui_design_ai",
+    vol.Required("card"): dict,
+    vol.Required("request"): str,
+    vol.Optional("style"): vol.Any(None, dict),
+    # [ADDED v3.99.0] the conversation: the card the AI made last, and the requests before it with what it answered
+    vol.Optional("draft"): vol.Any(None, dict),
+    vol.Optional("history"): vol.Any(None, list),
+    # [ADDED v3.99.1] the user's Home Assistant reads right to left: a grid's row is laid from the right
+    vol.Optional("rtl", default=False): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_design_ai(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] The AI's design of a card for the user's words. The model sees the card, what each of its devices
+    supports and the house style; what it answers is checked (ui.clean_card: built-in cards only, the card's own
+    entities, the entity's own actions) and comes back as a proposal - the user sees it, and applies it.
+    [CHANGED v3.99.0] The design goes on from the card the AI made last (draft); the entities it may use are still the
+    dashboard card's own (card) - a draft never brings one of its own.
+    [CHANGED v3.99.2] And the same TV in Home Assistant's other integrations (ui.same_device): found by LIBI from the
+    dashboard card's own entities - the registries and the integrations' set-up - never named by the model or a draft."""
+    settings = ai.ai_settings(hass)
+    if not ai.ai_status(settings).get("configured"):
+        connection.send_error(msg["id"], "ai_not_configured", "The AI is not set up: Settings ▸ Devices & services ▸ LIBI "
+                                                              "▸ Configure. The modern card works without it.")
+        return
+    data = await hass.async_add_executor_job(_read_ui_sync, hass) or {}
+    readings = _ui_readings(hass, _ui_made(data))
+    # [CHANGED v3.99.1] and what its buttons act on: a remote's keys name the remote as their target only
+    entities = list(dict.fromkeys(ui.card_entities(msg["card"]) + ui.card_targets(msg["card"])))
+    # [ADDED v3.99.2] the same TV through another integration: an app the card's own TV entity does not list
+    same = ui.same_device(hass, entities)
+    allowed = set(entities) | set(same) | {h for e in entities for h in (readings.get(e) or {}).values()}
+    style = msg.get("style") if msg.get("style") is not None else data.get("style")
+    try:
+        res = await ui.async_design_card(hass, settings, msg["card"], msg["request"], style, allowed,
+                                         {e: readings[e] for e in entities if e in readings},
+                                         draft=msg.get("draft"), history=msg.get("history"), rtl=msg["rtl"],
+                                         same_as=same)
+    except ai.AiError as err:
+        connection.send_error(msg["id"], "ai_error", str(err))
+        return
+    if res.get("ok"):
+        res["yaml"] = _card_yaml(res["card"])
+    connection.send_result(msg["id"], res)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "libi/ui_style", vol.Optional("style"): dict})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_style(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] The house style - Home Assistant's own colour names and the ways LIBI knows - read, or saved."""
+    if "style" not in msg:
+        data = await hass.async_add_executor_job(_read_ui_sync, hass)
+        connection.send_result(msg["id"], {"style": ui.clean_style((data or {}).get("style"))})
+        return
+    style = ui.clean_style(msg["style"])
+    saved = await hass.async_add_executor_job(_ui_update_sync, hass, lambda d: {**d, "libi_ui": 1, "style": style})
+    if saved is None:
+        connection.send_error(msg["id"], "read_failed", f"{UI_FILE} could not be read, so the style was not saved")
+        return
+    connection.send_result(msg["id"], {"style": style})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "libi/ui_name",
+    vol.Optional("url_path"): vol.Any(None, str),
+    vol.Required("card"): dict,
+    vol.Optional("path", default=[]): [vol.Any(str, int)],
+    vol.Optional("name_id", default=""): str,
+    vol.Optional("name", default=""): str,
+    vol.Optional("category", default=""): str,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_name(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.99.7] A card's name and category in LIBI's list - the user (2026-11-30): "TV remote, under Media" -
+    LIBI's own, in ui.json: the dashboard is not changed. name_id: the name the card has now, given again with the card
+    LIBI saved there - the name goes with it. Neither a name nor a category: the card is named as LIBI names it again."""
+    category = msg["category"]
+    if category and category not in ui.CATEGORIES:
+        connection.send_error(msg["id"], "invalid_format", "That is not one of LIBI's categories: nothing was saved")
+        return
+    name_id = msg["name_id"]
+    if name_id and not ui.NAME_ID.match(name_id):
+        connection.send_error(msg["id"], "invalid_format", "That is no name LIBI gave: nothing was saved")
+        return
+    if len(json.dumps(msg["card"], default=str)) > ui.MAX_CARD_BYTES or len(msg["path"]) > 8:
+        connection.send_error(msg["id"], "invalid_format", "The card is far too big for one card: nothing was saved")
+        return
+    name = ui.clean_name(msg["name"])
+    key, stamp, new_id = ui.dashboard_key(msg.get("url_path")), _ui_stamp(), secrets.token_hex(6)
+    kept: dict = {}
+
+    def change(data: dict) -> dict:
+        new, kept["record"] = ui.set_name(data, key, name_id=name_id, name=name, category=category, card=msg["card"],
+                                          path=msg["path"], stamp=stamp, new_id=new_id)
+        return new
+
+    saved = await hass.async_add_executor_job(_ui_update_sync, hass, change)
+    if saved is None:
+        connection.send_error(msg["id"], "read_failed", f"{UI_FILE} could not be read, so the name was not saved")
+        return
+    rec = kept.get("record")
+    connection.send_result(msg["id"], {"named": {"name_id": rec["name_id"], "name": rec["name"],
+                                                 "category": rec["category"]} if rec else None})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "libi/ui_record",
+    vol.Optional("url_path"): vol.Any(None, str),
+    vol.Required("before"): dict,
+    vol.Required("after"): dict,
+    vol.Optional("label", default=""): str,
+    vol.Optional("cards", default=[]): list,
+    # [ADDED v3.97.2] What it is: a change, a card or the whole dashboard put back, an addition, a version put back.
+    vol.Optional("kind", default="change"): vol.In(["change", "restore_card", "restore_dashboard", "add", "restore_version"]),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_record(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] The dashboard as it was and as it will be, kept before the panel saves it - so one click puts it
+    back. The panel saves nothing when this is refused (a version that cannot be kept, a change that cannot be undone)."""
+    key = ui.dashboard_key(msg.get("url_path"))
+    entry = {"label": " ".join(str(msg["label"]).split())[:160], "cards": msg["cards"][:50],
+             "before": msg["before"], "after": msg["after"]}
+
+    def change(data: dict) -> dict:
+        boards = data.get("dashboards") if isinstance(data.get("dashboards"), dict) else {}
+        kept = [v for v in boards.get(key) or [] if isinstance(v, dict)]
+        # Each version its own stamp: two saves in one second (every AC card at once) are two versions.
+        taken = {v.get("stamp") for v in kept}
+        stamp, n = _ui_stamp(), 1
+        while stamp in taken:
+            n += 1
+            stamp = f"{_ui_stamp()}#{n}"
+        entry["stamp"] = stamp
+        # [CHANGED v3.97.2] And the originals, kept for good (ui.record_version).
+        return ui.record_version(data, key, entry, msg["kind"], msg["cards"][:50], msg["before"], msg["after"], stamp)
+
+    saved = await hass.async_add_executor_job(_ui_update_sync, hass, change, UI_VERSIONS_FILE)
+    if saved is None:
+        connection.send_error(msg["id"], "read_failed", f"{UI_VERSIONS_FILE} could not be read, so the dashboard's "
+                                                        "version could not be kept: nothing was saved")
+        return
+    connection.send_result(msg["id"], {"stamp": entry["stamp"]})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "libi/ui_card_file",
+    vol.Required("action"): vol.In(["status", "install", "remove"]),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_card_file(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.98.0] LIBI's card file in /config/www/libi: its state; copied there when the user applies a card that
+    needs it; deleted when the user puts the original cards back - only the file LIBI wrote and recorded."""
+    action = msg["action"]
+    if action == "status":
+        connection.send_result(msg["id"], await hass.async_add_executor_job(_card_file_status_sync, hass))
+        return
+    run = _card_file_install_sync if action == "install" else _card_file_remove_sync
+    done = "written" if action == "install" else "deleted"
+    try:
+        out = await hass.async_add_executor_job(run, hass)
+    except (OSError, UnicodeDecodeError) as err:
+        connection.send_error(msg["id"], "write_failed", f"LIBI's card file could not be {done}: {err}")
+        return
+    if out.get("error") == "read_failed":
+        connection.send_error(msg["id"], "read_failed", f"{UI_FILE} could not be read, so LIBI could not record its card "
+                                                        f"file: nothing was {done}")
+        return
+    if out.get("error") == "not_ours":
+        connection.send_error(msg["id"], "not_ours", f"/config/www/libi/{CARD_FILE} is not a file LIBI wrote: LIBI leaves "
+                                                     "it as it is")
+        return
+    connection.send_result(msg["id"], out)
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "libi/ui_versions",
+    vol.Optional("url_path"): vol.Any(None, str),
+    vol.Optional("stamp"): str,
+    vol.Optional("original", default=False): bool,  # [ADDED v3.97.2] the dashboard before LIBI's first change
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_versions(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] The versions LIBI kept of a dashboard, newest first - and with a stamp, that version itself."""
+    data = await hass.async_add_executor_job(_read_ui_sync, hass, UI_VERSIONS_FILE)
+    if data is None:
+        connection.send_error(msg["id"], "read_failed", f"{UI_VERSIONS_FILE} could not be read")
+        return
+    boards = data.get("dashboards") if isinstance(data.get("dashboards"), dict) else {}
+    versions = [v for v in boards.get(ui.dashboard_key(msg.get("url_path"))) or [] if isinstance(v, dict)]
+    originals = data.get("originals") if isinstance(data.get("originals"), dict) else {}
+    original = originals.get(ui.dashboard_key(msg.get("url_path")))
+    if msg["original"]:
+        if not isinstance(original, dict) or not isinstance(original.get("config"), dict):
+            connection.send_error(msg["id"], "not_found", "LIBI has not changed this dashboard: it is its original")
+            return
+        connection.send_result(msg["id"], {"original": {**original, "yaml": _card_yaml(original["config"])}})
+        return
+    if msg.get("stamp"):
+        found = next((v for v in versions if v.get("stamp") == msg["stamp"]), None)
+        if found is None:
+            connection.send_error(msg["id"], "not_found", "That version is no longer kept")
+            return
+        connection.send_result(msg["id"], {"version": found})
+        return
+    connection.send_result(msg["id"], {"versions": [{k: v.get(k) for k in ("stamp", "label", "cards")}
+                                                    for v in reversed(versions)],
+                                       "original": {"stamp": original.get("stamp")} if isinstance(original, dict) else None})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "libi/ui_days",
+    vol.Required("entity"): str,
+    vol.Required("names"): [str],
+    vol.Optional("create", default=False): bool,
+    vol.Optional("card"): dict,
+    vol.Optional("at"): list,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_days(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] LIBI's days row made of Home Assistant's own parts: a template binary sensor for each day of the
+    days helper, the one script that flips a day's bit, and the row of buttons for the card. The automation keeps
+    reading the same helper - nothing of it changes. Without create, the plan; with it, the seven sensors made (each
+    used again when one holds the same template). The script is saved by the panel through the config API."""
+    entity = str(msg["entity"])
+    state = hass.states.get(entity)
+    if not re.fullmatch(r"(input_number|number)\.[a-z0-9_]+", entity) or state is None:
+        connection.send_error(msg["id"], "invalid_entity", "The days are an input_number or a number of this Home Assistant")
+        return
+    names = [" ".join(str(n).split())[:40] for n in msg["names"]]
+    if len(names) != 7 or not all(names):
+        connection.send_error(msg["id"], "invalid_names", "Seven names, Sunday first")
+        return
+    scripts = await hass.async_add_executor_job(_read_target_sync, _get_scripts_path(hass), {})
+    if scripts is None:
+        connection.send_error(msg["id"], "read_failed", "scripts.yaml could not be read: nothing was made")
+        return
+    wanted = ui.days_script()
+    # [CHANGED v3.99.9] CLAUDE.md RULE 38: a key is free only when no script of Home Assistant holds it - in
+    # scripts.yaml, or in a package or an include (its state) - and the one LIBI's own script holds is used again.
+    # None free: nothing is made; the 49th key was written over.
+    loaded = {state.object_id for state in hass.states.async_all("script")}
+    key, exists = "", False
+    for n in range(1, 50):
+        candidate = ui.DAYS_SCRIPT_KEY if n == 1 else f"{ui.DAYS_SCRIPT_KEY}_{n}"
+        current = scripts.get(candidate) if isinstance(scripts, dict) else None
+        if current is None and candidate not in loaded:
+            key = candidate
+            break
+        if current is not None and same_config(current, wanted):
+            key, exists = candidate, True
+            break
+    if not key:
+        connection.send_error(msg["id"], "no_free_key", f"script.{ui.DAYS_SCRIPT_KEY} and the 48 keys after it are all "
+                                                       "held by other scripts: nothing was made")
+        return
+    days = [{"bit": bit, "name": f"{state.name} - {name}"[:120], "template": ui.day_template(entity, bit),
+             "entity_id": ui.existing_fix(hass, ui.day_template(entity, bit), "binary_sensor")}
+            for bit, name in zip(ui.DAY_BITS, names, strict=True)]
+    result = {"entity": entity, "days": days, "script": {"key": key, "exists": exists, "config": wanted}}
+    if msg["create"]:
+        if await hass.async_add_executor_job(_read_ui_sync, hass) is None:
+            connection.send_error(msg["id"], "read_failed", f"{UI_FILE} could not be read, so LIBI could not record what "
+                                                            "it makes: nothing was made")
+            return
+        records: list[dict] = []
+        for day in days:
+            if day["entity_id"]:
+                continue
+            try:
+                made = await ui.async_create_helper(hass, "binary_sensor", {"name": day["name"], "state": day["template"]})
+            except ValueError as err:
+                if records:
+                    await hass.async_add_executor_job(
+                        _ui_update_sync, hass, lambda d: {**d, "libi_ui": 1, "made": _ui_made(d) + records})
+                connection.send_error(msg["id"], "helper_refused", f"{err} ({len(records)} of the days were made)")
+                return
+            day["entity_id"] = made["entity_id"]
+            records.append({"kind": "days", "entity_id": made["entity_id"], "entry_id": made["entry_id"],
+                            "source": entity, "bit": day["bit"], "created": _ui_stamp()})
+        if records:
+            await hass.async_add_executor_job(
+                _ui_update_sync, hass, lambda d: {**d, "libi_ui": 1, "made": _ui_made(d) + records})
+        result["row"] = ui.days_row(entity, days, f"script.{key}")
+        # The card with LIBI's row in its place, when the panel gave the card and the row's place in it.
+        if isinstance(msg.get("card"), dict) and msg.get("at"):
+            card = ui.set_at(msg["card"], msg["at"], result["row"])
+            if card is not None:
+                result.update(card=card, yaml=_card_yaml(card))
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "libi/ui_card_from_text", vol.Required("text"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_handle_ui_card_from_text(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """[ADDED v3.97.0] A card's YAML pasted in the AI chat - with the words around it as the request: the chat opens it
+    on LIBI UI instead of drawing a NET. Data only (yaml.safe_load); nothing is made or written."""
+    card, request = ui.card_from_text(msg["text"])
+    if card is None:
+        connection.send_result(msg["id"], {"card": None})
+        return
+    connection.send_result(msg["id"], {"card": card, "request": request, "label": ui.card_label(hass, card)})

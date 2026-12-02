@@ -14,15 +14,16 @@
  */
 /**
  * LIBI Panel - AI chat
- * v3.95.0
+ * v3.97.0
  */
 //
-// [ADDED v3.87.0 | 2026-11-04] Purpose: The lists show the name given in LIBI, as everywhere else in LIBI - a phone's too,
-//   given to either of its ids (_itemName).
 // [ADDED v3.95.0 | 2026-11-10] Purpose: The user's choice (2026-11-10): LIBI asks how the days are set - a switch for each
 //   day and a start time, or one schedule. The answer brings its own variables (_applyVariants) and takes away what it
 //   replaces (the start time and the minutes, with a schedule), kept aside as the user left them (_stash). And the
 //   phones list tags the recipients of LIBI Global, listed first, as Global (_fillList), and says what one is.
+// [CHANGED v3.97.0 | 2026-11-19] Purpose: A dashboard card's YAML in a message - the user pasted their AC card with
+//   their words around it (2026-11-18) - is designed on LIBI UI (libi/ui_card_from_text), not drawn as a NET: the card
+//   opens there, the words as the AI's request.
 //
 // The AI chat under the Inspector: the user describes the logic, picks the devices from lists LIBI found
 // in Home Assistant (several per role), answers the questions, and gets a DRAFT net to add to the
@@ -154,6 +155,21 @@ export class LibiAiChat {
     async send() {
         const text = this.draft.trim();
         if (!text || this.busy) return;
+        // [ADDED v3.97.0] A dashboard card's YAML in the message - the user pasted their AC card with their words around it
+        // (2026-11-18): it is designed on LIBI UI, not drawn as a NET. The card opens there, the words as the AI's request.
+        if (/(^|\n)\s*type:\s*\S/.test(text) && this.panel.ui) {
+            try {
+                const res = await this._ws({ type: 'libi/ui_card_from_text', text });
+                if (res && res.card) {
+                    this.draft = '';
+                    this.log.push({ kind: 'user', text });
+                    this.log.push({ kind: 'ai', text: 'That is a dashboard card: LIBI UI opens it, with your words as the request.' });
+                    this.render(true);
+                    this.panel.ui.show({ card: res.card, label: res.label || 'Card', request: res.request || '' });
+                    return;
+                }
+            } catch (e) { /* no card in it: the request goes on as a NET */ }
+        }
         this.draft = '';
         this.messages.push({ role: 'user', content: text });
         this.log.push({ kind: 'user', text });

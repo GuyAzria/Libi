@@ -14,29 +14,26 @@
  */
 /**
  * LIBI Panel - Main View
- * v3.96.2
+ * v3.99.9
  */
-// [CHANGED v3.96.1 | 2026-11-18] Purpose: The user (2026-11-18): every IN takes a value typed, or a variable chosen by
-//   category - the helpers first, then by target or by type, only what holds a value of the pin's kind, never on or off
-//   (_inField, _pinFilter, _epFits, _epByHelperHtml) - and ADD, SUB, MUL and DIV take IN3 ... IN8 (_mathFields). A pin
-//   of a list (inputs.N, more.N) is read and written as one (pinGet, pinSet): a variable dropped on a MUX input, or
-//   picked for it, was written into a field of its own. LIBI_BUILD 3.96.1 - 3.96.0 is on H: since 2026-11-18 07:36.
-// [CHANGED v3.96.2 | 2026-11-18] Purpose: The user: OUT as IN is - one field, the browser by category. It offers what
-//   can TAKE the result: for MATH, MOD and RAND a number helper, a counter, a text, a device's number or text (never a
-//   sensor, which cannot be set); for MUX and MOVE a helper or a device that takes a value (OUT_DOMAINS) - shown by
-//   its name, id and value now. LIBI_BUILD 3.96.2 - 3.96.1 is on H: since 2026-11-18 08:37. The review of the release
-//   (RULE 41): a MOVE's value that is the words of an entity id (literal) is those words, not a variable; RAND of a
-//   fraction or of one number never the one OUT holds, and a MUX's K a fraction, are red (_calcProblem); a P contact
-//   on a value that may be on says it fires on any change, off too (_contactNote).
-import { LibiCore } from './libi-core.js?v=3.96.2';
-import { getStyles } from './libi-css.js?v=3.96.2';
-import { LIBI_ICONS, MDI } from './libi-svg.js?v=3.96.2';
-import { LibiOnline, LIVE_ROOM } from './libi-online.js?v=3.96.2';
-import { LibiAiChat } from './libi-ai.js?v=3.96.2';
+// [CHANGED v3.99.8 | 2026-11-30] Purpose: LIBI_BUILD 3.99.8, every module a new ?v= - 3.99.7 is on H:. A NET's
+//   Dashboard card opens on LIBI UI (the user: "the NET's dashboard button goes to the UI design screen") - in Traces,
+//   read only, the card is shown in the sidebar to copy, as before; its Design button there is gone (libi-ui.js too).
+// [CHANGED v3.99.9 | 2026-11-30] Purpose: LIBI_BUILD 3.99.9, every module a new ?v= - 3.99.8 is on H:. A NET's card is
+//   only added to a dashboard, never put in the place of a card (the user, 2026-11-30): the Traces note says so
+//   (libi-ui.js, libi-css.js too).
+import { LibiCore } from './libi-core.js?v=3.99.9';
+import { getStyles } from './libi-css.js?v=3.99.9';
+import { LIBI_ICONS, MDI } from './libi-svg.js?v=3.99.9';
+import { LibiOnline, LIVE_ROOM } from './libi-online.js?v=3.99.9';
+import { LibiAiChat } from './libi-ai.js?v=3.99.9';
+import { LibiUi } from './libi-ui.js?v=3.99.9';  // [ADDED v3.97.0] LIBI UI: the dashboards
 
 // [ADDED v3.15.2] Printed once when the file loads. If the number in the console is not the number
 // of the release you installed, the browser is running an older file and nothing else matters.
-export const LIBI_BUILD = '3.96.2';
+export const LIBI_BUILD = '3.99.9';
+// [ADDED v3.97.0] mdi:view-dashboard, for LIBI UI in the menu.
+const UI_ICON = 'M13,3V9H21V3M13,21H21V11H13M3,21H11V15H3M3,13H11V3H3V13Z';
 // [ADDED v3.35.0] Resolved against this module, so it follows the static path it is served from.
 const LOGO_URL = new URL(`./libi-logo.png?v=${LIBI_BUILD}`, import.meta.url).href;
 
@@ -290,6 +287,8 @@ class LibiPanel extends HTMLElement {
         // [ADDED v3.36.0] The AI chat keeps its own DOM, so a render of the panel never loses what
         // the user typed or ticked; it is only moved into the new sidebar.
         this.aiChat = new LibiAiChat(this);
+        // [ADDED v3.97.0] LIBI UI: the dashboards as they are, fixed with Home Assistant's own parts (libi-ui.js).
+        this.ui = new LibiUi(this);
         this._editMode = true; 
         this._initialized = false; 
         this._astLoaded = false;
@@ -372,6 +371,7 @@ class LibiPanel extends HTMLElement {
         // [ADDED v3.9.0] The core resolves names while it measures the label boxes, so it needs the
         // same hass the panel has.
         if (this.core) this.core.hass = hass; 
+        if (this.ui) this.ui.setHass();  // [ADDED v3.97.0] the cards drawn on the UI screen
         if (!this._astLoaded && this._hass && this._hass.connection) { 
             this._astLoaded = true; 
             this._loadFromBackend(); 
@@ -390,6 +390,12 @@ class LibiPanel extends HTMLElement {
     connectedCallback() { 
         this.tabIndex = 0; 
         this._keyHandler = (e) => {
+            // [ADDED v3.97.0] The UI screen over the panel: Escape closes it, and no key of the ladder works under it - a
+            // Delete or a Ctrl+Z typed in one of its fields reaches no block.
+            if (this.ui && this.ui.isOpen()) {
+                if (e.key === 'Escape') { e.preventDefault(); this.ui.close(); }
+                return;
+            }
             // [ADDED v3.96.0] Escape in the + point's menu: back to the categories, and from them the menu closes.
             if (e.key === 'Escape' && this._floatingMenu && this._floatingMenu.type === 'dot') {
                 e.preventDefault();
@@ -1498,6 +1504,7 @@ class LibiPanel extends HTMLElement {
                     ${this._iconBtn('redoBtn', MDI.redo, 'Redo (Ctrl+Y)', 'hide-phone')}
                     ${this._iconBtn('collapseAllBtn', allCollapsed ? MDI.unfold : MDI.collapse, allCollapsed ? 'Expand every net' : 'Collapse every net', 'hide-phone')}
                     <button class="ha-text-btn hide-phone ${this.online.enabled ? 'online-on' : ''}" id="onlineBtn" title="Follow the automations as they run">${this.online.enabled ? '● Traces' : 'Traces'}</button>
+                    <button class="ha-text-btn hide-phone" id="uiBtn" title="The dashboards: what breaks without LIBI, values that read wrong, modern cards">UI</button>
                     <button class="ha-btn-primary" id="saveBtn" title="Save the drawing and compile it into Home Assistant">
                         <svg viewBox="0 0 24 24"><path d="${MDI.save}"></path></svg><span class="save-lbl">SAVE &amp; COMPILE</span>
                     </button>
@@ -1509,6 +1516,8 @@ class LibiPanel extends HTMLElement {
                             <button class="hdr-menu-item phone-only" id="mCollapse">${allCollapsed ? `<svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;"><path d="${MDI.unfold}"></path></svg>Expand every net` : `<svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;"><path d="${MDI.collapse}"></path></svg>Collapse every net`}</button>
                             <button class="hdr-menu-item phone-only${this.online.enabled ? ' online-on' : ''}" id="mOnline"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;"><path d="${MDI.pulse}"></path></svg>${this.online.enabled ? 'Traces: stop following' : 'Traces: follow the automations'}</button>
                             <div class="hdr-menu-sep phone-only"></div>
+                            <button class="hdr-menu-item" id="mUi"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;"><path d="${UI_ICON}"></path></svg>UI - the dashboards</button>
+                            <div class="hdr-menu-sep"></div>
                             <button class="hdr-menu-item" id="projNewBtn"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;"><path d="${MDI.filePlus}"></path></svg>New project</button>
                             <button class="hdr-menu-item" id="projOpenBtn"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;"><path d="${MDI.folderOpen}"></path></svg>Open project</button>
                             <button class="hdr-menu-item" id="projCloseBtn" ${this._project ? '' : 'disabled'}><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;"><path d="${MDI.close}"></path></svg>Close project</button>
@@ -1544,6 +1553,7 @@ class LibiPanel extends HTMLElement {
         ${this._ctxMenuHtml()}
         ${fanMenuHtml}
         ${modalHtml}
+        <div class="ui-mount" id="uiMount"></div>
         <svg id="dragOverlay" style="position:fixed; top:0; left:0; width:100vw; height:100vh; pointer-events:none; z-index:9999; display:none;">
             <path id="dragPath" stroke="#03a9f4" stroke-width="3" fill="none" stroke-dasharray="4" />
         </svg>
@@ -1553,6 +1563,7 @@ class LibiPanel extends HTMLElement {
         this._injectNativePickers(); 
         this._paintOnline();
         this.aiChat.attach(this.shadowRoot.getElementById('aiChatMount'));
+        this.ui.attach(this.shadowRoot.getElementById('uiMount'));
         this._applyTraceLock();
         this._restoreScrollPlaces(keep);
         this._placeCtxMenu();
@@ -1858,8 +1869,11 @@ class LibiPanel extends HTMLElement {
             const net = this.core.nets.find(n => n.id === this._inspectedNetYaml);
             if (!net) return '';
             // [CHANGED v3.63.0] The same panel shows the NET's dashboard card, with where it goes and a Copy button.
+            // [CHANGED v3.99.8] Only while it is built, in Traces (read only, LIBI UI with it) and from a LIBI before
+            // 3.97.0's backend: else the card opens on LIBI UI, and its Design button here is gone.
             const card = this._netYamlKind === 'card';
-            const hint = card ? `<div class="net-card-hint" style="padding:10px 16px 0; font-size:12px; line-height:1.4; color:#bdbdbd;">Open a dashboard, Edit ▸ Add card ▸ Manual, and paste this.</div>` : '';
+            const traces = card && this.online && this.online.enabled ? ' Traces is on: turn it off, and the card opens on LIBI UI - to add it to a dashboard.' : '';  // [CHANGED v3.99.9] added only
+            const hint = card ? `<div class="net-card-hint" style="padding:10px 16px 0; font-size:12px; line-height:1.4; color:#bdbdbd;">Open a dashboard, Edit ▸ Add card ▸ Manual, and paste this.${traces}</div>` : '';
             const copy = card ? `<button class="btn" id="copyNetCard" style="width:100%; margin-bottom:8px;">Copy</button>` : '';
             return `<div class="sidebar-hdr">${card ? 'Dashboard card' : 'Net YAML'}: ${this._esc(net.name)}</div><div class="sidebar-body" style="padding:0; display:flex; flex-direction:column; background:#1e1e1e;">${hint}<textarea class="yaml-preview-box" readonly>${this._esc(this._previewYamlContent)}</textarea><div style="padding: 16px;">${copy}<button class="btn btn-ghost" id="closeYamlSidebar" style="width:100%; color:white; border-color:var(--secondary-text-color, #555);">${card ? 'Close' : 'Close YAML Preview'}</button></div></div>`;
         }
@@ -6565,6 +6579,9 @@ class LibiPanel extends HTMLElement {
 
         // [ADDED v3.14.0] The four project actions.
         on('projNewBtn', 'click', () => { this._hdrMenu = false; this._modal = 'project_new'; this._render(); });
+        // [ADDED v3.97.0] LIBI UI: the dashboards as they are, fixed with Home Assistant's own parts.
+        on('uiBtn', 'click', () => this.ui.show());
+        on('mUi', 'click', () => { this._hdrMenu = false; this._render(); this.ui.show(); });
         on('projOpenBtn', 'click', async () => {
             this._hdrMenu = false;
             await this._projectRefreshList();
@@ -6879,6 +6896,9 @@ class LibiPanel extends HTMLElement {
 
         // [ADDED v3.63.0] The dashboard card of a NET, built by LIBI from what the NET compiles to: the settings it
         // reads and the devices it switches. The card the AI chat showed was gone once the chat was.
+        // [CHANGED v3.99.8] Straight on LIBI UI - the user (2026-11-30): "the NET's dashboard button goes to the UI design
+        // screen" - where it is copied, or added to a dashboard ([CHANGED v3.99.9] never put in the place of a card). In
+        // Traces the panel is read only and LIBI UI with it: the card is shown here, to copy, as before.
         all('.card-net-btn', 'click', async e => {
             e.stopPropagation();
             const nid = e.currentTarget.getAttribute('data-nid');
@@ -6892,13 +6912,24 @@ class LibiPanel extends HTMLElement {
             this._render();
             const net = this.core.nets.find(n => n.id === nid);
             if (net && this._hass && this._hass.connection) {
+                let card = null;
+                let yaml = '';
                 try {
                     const res = await this._hass.connection.sendMessagePromise({ type: 'libi/net_card', net: net });
-                    this._previewYamlContent = (res && res.yaml) || 'This NET reads no setting and switches no device, so there is nothing to put on a card.';
+                    yaml = (res && typeof res.yaml === 'string') ? res.yaml : '';
+                    this._previewYamlContent = yaml || 'This NET reads no setting and switches no device, so there is nothing to put on a card.';
+                    card = (res && res.card && typeof res.card === 'object') ? res.card : null;
                 } catch (err) {
                     this._previewYamlContent = 'Error: ' + err.message;
                 }
-                if (this._inspectedNetYaml === nid && this._netYamlKind === 'card') this._render();
+                if (this._inspectedNetYaml !== nid || this._netYamlKind !== 'card') return;  // another chosen meanwhile
+                if (card && !(this.online && this.online.enabled) && !this.ui.isOpen()) {
+                    this._inspectedNetYaml = null;
+                    this._render();
+                    this.ui.show({ card, label: net.name, yaml });
+                    return;
+                }
+                this._render();
             }
         });
         on('copyNetCard', 'click', e => {

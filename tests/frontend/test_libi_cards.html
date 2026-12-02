@@ -1,0 +1,228 @@
+<!doctype html>
+<!--
+  LIBI for Home Assistant - Copyright (C) 2026 Guy Azria - GPL-3.0-or-later
+  [CHANGED v1.1.0 | 2026-11-22] Purpose: the user (2026-11-22): "a yellow background" - the background of the card, in
+  Home Assistant's colours or #rrggbb, seen by the card inside it; its words dark or light to read on it; anything else
+  refused.
+  [CHANGED v1.2.0 | 2026-11-25] Purpose: the user (2026-11-25): "the buttons in Home Assistant's light blue" - the + and
+  -, the button of more information and the chosen button of each row in that colour, the dial in the device's (a
+  stand-in of Home Assistant's thermostat card: its rows' colour is the state's, through the same variables); the card
+  under a name of its version's own, for LIBI's previews.
+
+  LIBI's cards (libi-cards.js): custom:libi-thermostat-card is Home Assistant's own thermostat card with its readings
+  from the sensors that hold them right (the user, 2026-11-19: "the original card with the circle, in one card").
+  Loaded twice, as a dashboard and LIBI's previews may; Home Assistant's card engine faked - what the thermostat card is
+  given and what it sees is recorded.
+-->
+<html><head><meta charset="utf-8"><title>libi cards test</title>
+<!-- [ADDED v1.2.0] the theme's state colours, as Home Assistant's default theme has them (hass_frontend 20260930) -->
+<style>:root { --state-climate-cool-color: #2196f3; --state-active-color: #ffc107; --state-inactive-color: #9e9e9e; }</style>
+</head>
+<body style="margin:0;">
+<pre id="out">RUNNING</pre>
+<script>
+  window.__errors = [];
+  window.addEventListener('error', (e) => window.__errors.push(String(e.message)));
+  window.__made = [];
+  // [ADDED v1.2.0] the element the engine makes: a plain one, or one of a name (Home Assistant's thermostat card's)
+  window.__engineTag = 'div';
+  window.loadCardHelpers = async () => ({ createCardElement: (config) => {
+    const el = document.createElement(window.__engineTag);
+    el.className = 'fake-thermostat';
+    el.config = config;
+    el.seen = [];
+    Object.defineProperty(el, 'hass', { set(h) { this.seen.push(h); this._h = h; }, get() { return this._h; } });
+    el.getCardSize = () => 6;
+    window.__made.push(el);
+    return el;
+  } });
+</script>
+<script src="../../custom_components/libi/frontend/libi-cards.js"></script>
+<script src="../../custom_components/libi/frontend/libi-cards.js"></script>
+<script type="module">
+const results = [];
+const check = (name, cond, detail = '') => {
+  results.push({ name, ok: !!cond, detail: cond ? '' : String(detail) });
+  document.getElementById('out').textContent = 'RUNNING after: ' + name;
+};
+const tick = () => new Promise(r => setTimeout(r, 20));
+const throws = (fn) => { try { fn(); return false; } catch (e) { return true; } };
+try {
+  const TAG = 'libi-thermostat-card';
+  check('loaded twice, the card is defined once and no error', !!customElements.get(TAG) && window.__errors.length === 0, JSON.stringify(window.__errors));
+  check('and it is offered once in the card picker', window.customCards.filter(c => c.type === TAG).length === 1);
+  check('its version is known', window.LIBI_CARDS_VERSION === '1.2.0', window.LIBI_CARDS_VERSION);
+  // [ADDED v1.2.0] the card under its version's own name too - what LIBI's previews draw with
+  check("the card under its version's own name, for LIBI's previews", JSON.stringify(window.LIBI_CARDS) === JSON.stringify({ version: '1.2.0', tag: 'libi-thermostat-card-1-2-0' })
+        && !!customElements.get('libi-thermostat-card-1-2-0') && customElements.get('libi-thermostat-card-1-2-0') !== customElements.get(TAG), JSON.stringify(window.LIBI_CARDS));
+  check('which only the card picker does not offer', !window.customCards.some(c => c.type === 'libi-thermostat-card-1-2-0'));
+
+  const climate = { entity_id: 'climate.slvn', state: 'off', attributes: { friendly_name: 'Salon', current_temperature: 230, temperature: 20, hvac_modes: ['off', 'cool', 'heat'] } };
+  const sensor = { entity_id: 'sensor.slvn_t', state: '23.0', attributes: { unit_of_measurement: '°C' } };
+  const other = { entity_id: 'light.desk', state: 'on', attributes: {} };
+  const callService = async () => {};
+  const hassOf = (states) => ({ states, callService, localize: (k) => k, themes: {} });
+
+  const empty = document.createElement(TAG);
+  check('a card with no entity is refused', throws(() => empty.setConfig({ type: `custom:${TAG}` })));
+  check('a reading named by something else than an entity id is refused', throws(() => empty.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', current_temperature_entity: 5 })));
+
+  const card = document.createElement(TAG);
+  const features = [{ type: 'climate-hvac-modes', style: 'icons', hvac_modes: ['off', 'cool', 'heat'] }];
+  card.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', name: 'Salon', current_temperature_entity: 'sensor.slvn_t', features });
+  document.body.appendChild(card);
+  let hass = hassOf({ 'climate.slvn': climate, 'sensor.slvn_t': sensor, 'light.desk': other });
+  card.hass = hass;
+  await tick();
+  const inner = window.__made[0];
+  check("it is Home Assistant's own thermostat card, with every option of the card it replaces", !!inner && JSON.stringify(inner.config)
+        === JSON.stringify({ type: 'thermostat', entity: 'climate.slvn', name: 'Salon', features }), JSON.stringify(inner && inner.config));
+  check('drawn inside the card', card.shadowRoot.contains(inner));
+  const seen = () => inner.seen[inner.seen.length - 1];
+  const first = seen().states['climate.slvn'];
+  check('its dial reads the sensor: 23, not 230', first.attributes.current_temperature === 23, JSON.stringify(first.attributes));
+  check("the device's own state and settings stay as Home Assistant has them", first.state === 'off' && first.attributes.temperature === 20
+        && JSON.stringify(first.attributes.hvac_modes) === JSON.stringify(['off', 'cool', 'heat']) && climate.attributes.current_temperature === 230);
+  check('everything else is Home Assistant itself: its other states and its services', seen().states['light.desk'] === other && seen().callService === callService);
+  check('the card says its size as the thermostat card does', card.getCardSize() === 6);
+
+  // Home Assistant again, nothing of this AC changed: the same device object - the card draws only when it changes
+  hass = hassOf({ 'climate.slvn': climate, 'sensor.slvn_t': sensor, 'light.desk': { ...other, state: 'off' } });
+  card.hass = hass;
+  check('another device changed: this AC is the same object, nothing to draw again', seen().states['climate.slvn'] === first);
+  const warmer = { ...sensor, state: '24.5' };
+  card.hass = hassOf({ 'climate.slvn': climate, 'sensor.slvn_t': warmer, 'light.desk': other });
+  check('the sensor changed: the dial follows', seen().states['climate.slvn'].attributes.current_temperature === 24.5);
+  card.hass = hassOf({ 'climate.slvn': climate, 'sensor.slvn_t': { ...sensor, state: 'unavailable' }, 'light.desk': other });
+  check("the sensor unavailable: no reading shown - never the device's 230", !('current_temperature' in seen().states['climate.slvn'].attributes));
+  card.hass = hassOf({ 'climate.slvn': climate, 'light.desk': other });
+  check('the sensor gone: the same', !('current_temperature' in seen().states['climate.slvn'].attributes));
+
+  // the humidity too, and a card that names no sensor is the thermostat card as it is
+  const both = document.createElement(TAG);
+  both.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', current_temperature_entity: 'sensor.slvn_t', current_humidity_entity: 'sensor.slvn_h' });
+  both.hass = hassOf({ 'climate.slvn': { ...climate, attributes: { ...climate.attributes, current_humidity: 450 } }, 'sensor.slvn_t': sensor,
+    'sensor.slvn_h': { entity_id: 'sensor.slvn_h', state: '45', attributes: {} } });
+  await tick();
+  const humid = window.__made[1].seen[0].states['climate.slvn'].attributes;
+  check('its humidity from its own sensor too', humid.current_humidity === 45 && humid.current_temperature === 23, JSON.stringify(humid));
+  const plain = document.createElement(TAG);
+  plain.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn' });
+  const asIs = hassOf({ 'climate.slvn': climate });
+  plain.hass = asIs;
+  await tick();
+  check('naming no sensor, it is the thermostat card as Home Assistant draws it', window.__made[2].seen[0] === asIs);
+
+  // set again: the new card is drawn, the old one left
+  card.setConfig({ type: `custom:${TAG}`, entity: 'climate.pynt', current_temperature_entity: 'sensor.p' });
+  await tick();
+  check('set again, it draws the new card', card.shadowRoot.contains(window.__made[3]) && !card.shadowRoot.contains(inner) && window.__made[3].config.entity === 'climate.pynt');
+
+  // [ADDED v1.1.0] the user (2026-11-22): "a yellow background"
+  const vars = (el) => ['--ha-card-background', '--card-background-color', '--primary-text-color', '--secondary-text-color']
+    .map(v => getComputedStyle(el).getPropertyValue(v).trim());
+  check('no background named: the theme draws the card', vars(card).every(v => v === ''), JSON.stringify(vars(card)));
+  const yellow = document.createElement(TAG);
+  yellow.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', current_temperature_entity: 'sensor.slvn_t', background: 'yellow', features });
+  document.body.appendChild(yellow);
+  yellow.hass = hassOf({ 'climate.slvn': climate, 'sensor.slvn_t': sensor });
+  await tick();
+  const inYellow = window.__made[window.__made.length - 1];
+  const [bg, cardBg, words, softer] = vars(inYellow);
+  check("a yellow background: Home Assistant's yellow, seen by the card inside it", bg === '#ffeb3b' && cardBg === '#ffeb3b', JSON.stringify(vars(inYellow)));
+  check('its words dark, to read on yellow', words === '#141414' && softer === '#5e5e5e', JSON.stringify([words, softer]));
+  check('drawn as the theme draws yellow', /var\(--yellow-color, #ffeb3b\)/.test(yellow.shadowRoot.querySelector('style').textContent));
+  check("Home Assistant's thermostat card is not given the background - it is not one of its options",
+        JSON.stringify(inYellow.config) === JSON.stringify({ type: 'thermostat', entity: 'climate.slvn', features }), JSON.stringify(inYellow.config));
+  check('and its dial still reads the sensor', inYellow.seen[inYellow.seen.length - 1].states['climate.slvn'].attributes.current_temperature === 23);
+  yellow.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', background: '#202020' });
+  await tick();
+  check('a dark background: light words', vars(window.__made[window.__made.length - 1])[2] === '#ffffff' && vars(yellow)[0] === '#202020', JSON.stringify(vars(yellow)));
+  yellow.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn' });
+  await tick();
+  check('set again with none: the theme again', vars(yellow).every(v => v === ''), JSON.stringify(vars(yellow)));
+  yellow.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', background: null });
+  await tick();
+  check('an empty background is none', vars(yellow).every(v => v === ''), JSON.stringify(vars(yellow)));
+  for (const bad of ['sunny', 'toString', '#ffeb3b; } :host { display: none', '#fff', 'var(--x)', 'url(https://x/y.png)', 5, '']) {
+    check(`a background that is no colour is refused: ${JSON.stringify(bad)}`, throws(() => empty.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', background: bad })));
+  }
+  check('nothing refused reached a style', ![...document.querySelectorAll(TAG)].some(el => /display: none|url\(|var\(--x\)/.test(el.shadowRoot.querySelector('style').textContent)));
+
+  // [ADDED v1.2.0] the user (2026-11-25): "the buttons in Home Assistant's light blue". A stand-in of Home Assistant's
+  // thermostat card: its own styles adopted when it is made, the dial and the rows coloured by the device's state
+  // through the same variables Home Assistant's own card uses (stateColorCss: --state-climate-<state>-color).
+  const chain = (state) => `var(--state-climate-${state}-color, var(--state-climate-active-color, var(--state-active-color)))`;
+  class StandIn extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: 'open' });
+      this.ownSheet = new CSSStyleSheet();
+      this.ownSheet.replaceSync('.container { display: block; }');
+      root.adoptedStyleSheets = [this.ownSheet];
+      const dial = document.createElement('div');
+      dial.className = 'container';
+      dial.style.setProperty('--state-color', chain('cool'));
+      const features = document.createElement('hui-card-features');
+      features.style.setProperty('--feature-color', chain('cool'));
+      const chosen = document.createElement('span');
+      chosen.className = 'chosen';
+      chosen.style.setProperty('--control-select-color', chain('heat_cool'));
+      features.appendChild(chosen);
+      root.append(dial, features);
+    }
+  }
+  const look = (inner) => {
+    const root = inner.shadowRoot;
+    const v = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
+    return { dial: v(root.querySelector('.container'), '--state-color'), row: v(root.querySelector('hui-card-features'), '--feature-color'),
+      chosen: v(root.querySelector('.chosen'), '--control-select-color'), plusMinus: v(inner, '--secondary-text-color'),
+      rgb: v(inner, '--rgb-secondary-text-color'), sheets: root.adoptedStyleSheets.length, first: root.adoptedStyleSheets[0] === inner.ownSheet };
+  };
+  window.__engineTag = 'hui-thermostat-card';
+  // made before Home Assistant's card code is loaded - as its card engine makes a card it loads later
+  const blue = document.createElement(TAG);
+  blue.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', buttons: 'light-blue', features });
+  document.body.appendChild(blue);
+  blue.hass = hassOf({ 'climate.slvn': climate });
+  await tick();
+  const early = window.__made[window.__made.length - 1];
+  check('made before the thermostat card is defined, it waits for it', early.localName === 'hui-thermostat-card' && !early.shadowRoot);
+  customElements.define('hui-thermostat-card', StandIn);
+  await tick();
+  const blueLook = look(early);
+  check("the chosen button of a row in Home Assistant's light blue", blueLook.row === '#03a9f4' && blueLook.chosen === '#03a9f4', JSON.stringify(blueLook));
+  check("the dial keeps the device's colour", blueLook.dial === '#2196f3', JSON.stringify(blueLook));
+  check('the + and - and the button of more information in light blue', blueLook.plusMinus === '#03a9f4' && blueLook.rgb === '3, 169, 244', JSON.stringify(blueLook));
+  check("added after the card's own styles, which stay", blueLook.sheets === 2 && blueLook.first, JSON.stringify(blueLook));
+  check("Home Assistant's thermostat card is not given the buttons - not one of its options", JSON.stringify(early.config) === JSON.stringify({ type: 'thermostat', entity: 'climate.slvn', features }),
+        JSON.stringify(early.config));
+  // the thermostat card defined: on yellow, a colour of its own
+  blue.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', background: 'yellow', buttons: '#00897b', features });
+  await tick();
+  const teal = window.__made[window.__made.length - 1];
+  const tealLook = look(teal);
+  check('set again: the new card coloured at once', teal !== early && tealLook.row === '#00897b' && tealLook.chosen === '#00897b' && tealLook.dial === '#2196f3', JSON.stringify(tealLook));
+  check("on yellow: the buttons' colour, and the words still dark", tealLook.plusMinus === '#00897b' && getComputedStyle(teal).getPropertyValue('--primary-text-color').trim() === '#141414',
+        JSON.stringify(tealLook));
+  blue.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', features });
+  await tick();
+  const none = look(window.__made[window.__made.length - 1]);
+  check("no buttons named: the device's colours again", none.sheets === 1 && none.row === '#2196f3' && none.chosen === '#ffc107' && none.plusMinus === '', JSON.stringify(none));
+  window.__engineTag = 'div';
+  const plainButtons = document.createElement(TAG);
+  plainButtons.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', buttons: 'primary' });
+  document.body.appendChild(plainButtons);
+  await tick();
+  check('a card of another kind than the thermostat card is left as it is', window.__errors.length === 0, JSON.stringify(window.__errors));
+  for (const bad of ['sky', 'toString', '#03a9f4; } :host { display: none', '#03a', 'var(--x)', 'url(https://x/y.png)', 5, '']) {
+    check(`buttons that are no colour are refused: ${JSON.stringify(bad)}`, throws(() => empty.setConfig({ type: `custom:${TAG}`, entity: 'climate.slvn', buttons: bad })));
+  }
+  check('nothing refused reached a style - the buttons neither', ![...document.querySelectorAll(TAG)].some(el => /display: none|url\(|var\(--x\)/.test(el.shadowRoot.querySelector('style').textContent)));
+} catch (err) {
+  results.push({ name: 'harness threw', ok: false, detail: String(err && err.stack || err) });
+}
+const failed = results.filter(r => !r.ok);
+document.getElementById('out').textContent = JSON.stringify({ passed: results.length - failed.length, failed }, null, 1);
+</script>
+</body></html>

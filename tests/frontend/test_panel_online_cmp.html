@@ -7,12 +7,17 @@
   none of them, as Home Assistant checks it; a simulated run stops there and the valve is not reached. Against a zone,
   IN1 (a person's state) is compared with the zone's name - it was compared with the zone's count of people, so "Guy =
   work" was never TRUE. A single value compares as before. Nothing is sent to Home Assistant.
+  [CHANGED v1.0.1 | 2026-11-28] Purpose: CLAUDE.md RULE 17 - the zone's name in Hebrew is data: it is read from
+  tests/fixtures/user_text_he.json (zone_guy_at_work), not written here; and it is a name of no real place.
 -->
 <html><head><meta charset="utf-8"><meta name="window-size" content="1400,900"><title>libi online cmp test</title></head>
 <body style="margin:0;">
 <pre id="out">RUNNING</pre>
 <script type="module">
 import { makeOnline, makeOnlinePanel, block, badges, markOf, monitor, sleep, openMenu, menuText } from './online_fixture.js';
+import HE from '../fixtures/user_text_he.json' with { type: 'json' };
+// [ADDED v1.0.1] The work zone's name, in the user's language (a zone's name is the person's state there).
+const WORK = HE.zone_guy_at_work;
 
 const results = [];
 const check = (name, cond, detail = '') => {
@@ -40,8 +45,8 @@ try {
   let now = new Date(2026, 10, 8, 10, 0, 0).getTime();
   panel.online.now = () => now;
   const base = { 'input_boolean.start': st('off', 'Start'), 'input_boolean.go': st('off', 'Go'), 'switch.valve': st('off', 'Valve'), 'light.lamp': st('off', 'Lamp'),
-    'person.guy': st('גיא בעבודה צור יגאל', 'Guy'), 'person.yulia': st('home', 'Yulia'),
-    'zone.work': st('1', 'גיא בעבודה צור יגאל'), 'zone.home': st('1', 'Home') };
+    'person.guy': st(WORK, 'Guy'), 'person.yulia': st('home', 'Yulia'),
+    'zone.work': st('1', WORK), 'zone.home': st('1', 'Home') };
   const show = async (states) => { env.hass.states = { ...base, ...states }; panel._paintOnline(); await sleep(20); };
   const live = (eid) => { const b = block(panel, 'n_w', eid); return b ? [...b.classList].filter(c => c.startsWith('live-')) : ['NO BLOCK']; };
 
@@ -76,7 +81,7 @@ try {
   // ---- Zones: by name
   await show({ 'weather.guy_smart_home': st('sunny') });
   check('Guy at work: CMP person.guy = zone.work is TRUE, and IN2 is the zone\'s name, not its count of people',
-        live('e6').includes('live-on') && badges(panel, 'n_w', 'e6').includes('IN2 גיא בעבודה צור יגאל') && !badges(panel, 'n_w', 'e6').includes('IN2 1'),
+        live('e6').includes('live-on') && badges(panel, 'n_w', 'e6').includes(`IN2 ${WORK}`) && !badges(panel, 'n_w', 'e6').includes('IN2 1'),
         JSON.stringify([live('e6'), badges(panel, 'n_w', 'e6')]));
   check('Guy at work: CMP person.guy ≠ zone.home is TRUE; Yulia = zone.home ("home") is TRUE',
         live('e7').includes('live-on') && live('e8').includes('live-on') && badges(panel, 'n_w', 'e8').includes('IN2 home'),
